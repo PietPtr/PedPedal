@@ -31,6 +31,8 @@ Both versions can be mixed in one chain.
   that replaces the back plate and walls; see [Moulded tub](#moulded-tub-option).
 - `mech/walls.py`: generates the optional 3D-printed side walls as STLs in `mech/out/`
   (`uv run --group dev`, needs cadquery).
+- `mech/bottom.py`: generates a 3D-printed bottom plate for a single bare module; see
+  [Bottom plate for a bare module](#bottom-plate-for-a-bare-module).
 - `pcb/scripts/`: the scripts that generated the schematic and the board and ran the
   autorouter. They rebuild the files from scratch, so they overwrite any edits made in KiCad.
 - `firmware/`, `driver/`, `core/`: the Pico firmware, the host driver library with its
@@ -358,12 +360,17 @@ affect the board. ERC passes.
       (14.2 mm between the outer pins), with the rows 4.65 mm apart. The rows run along the
       17.4 mm side.
     - Contacts: pin 2 is common. 1–2 is closed at rest, and 2–3 is closed while pressed.
+      Confirmed on the delivered switches. The switch looks symmetric, so the pins can only be
+      told apart by measuring.
     - Operating force 2.8 ± 0.8 kgf, life ≥ 10,000 cycles. Rated 250 V AC 2 A.
   - **Wiring:** one pole only, pin 2 (common) → GND and pin 3 (NO) → the 165's G input.
-    Pin 1 and the other pole's three pins go to unconnected pads, soldered only for
-    mechanical strength. If pins 1 and 3 turn out to be swapped, the switch reads inverted,
-    which the firmware can correct.
+    Pin 1 goes to an unconnected pad. If pins 1 and 3 turn out to be swapped, the switch
+    reads inverted, which the firmware can correct.
   - **Footprint:** round holes, 1.8 mm drill (the blade diagonal is 1.44 mm), 3.2 mm pads.
+    **Known problem on the first THT boards:** the two hole rows are closer together than the
+    delivered switches' pin rows, so both rows don't fit. The other pole's row is snipped off
+    and only pins 1–3 are soldered, into the bottom pad row; the top row (pads 4–6) stays
+    empty. See build.md step 13.
   - **Height:** the PCB sits 20.6 mm below the switch body's shoulder. See
     [Enclosure](#enclosure) for how this sets the standoff length.
 - **LED:** pokes up into a 5.2 mm hole in the front plate, on a **19 mm LED spacer** (see
@@ -595,13 +602,34 @@ and refuses a tub that fails.
   cheaper as a printed tub (the STL prints as is, upright, on a large enough printer) or as
   urethane casting.
 
+### Bottom plate for a bare module
+
+For using a module on its own, without the enclosure, a printed plate goes under the board so
+it can lie on the floor. Per mounting hole, from below: M3 × 6 button head, plate, the 5 mm
+male-female standoff (stud up), PCB, M3 nut on the stud. The standoffs and screws are the ones
+under the back plate, so nothing new is needed but the nuts. The screw heads sit in
+counterbores, so the plate lies flat. The plate is the board outline plus 1 mm, 2.4 mm thick,
+with 4.2 mm bosses under the holes. That puts the PCB top 10.8 mm off the floor.
+
+Without a front plate, the stomp goes through the switch into the PCB. Two ribs under the
+switch, beside its pins (1.3 mm from the pads), stop 0.2 mm under the PCB, so the board bends
+at most that far before it rests on the plate. The script checks the ribs against every pad on
+the board.
+
+`uv run --group dev mech/bottom.py` writes `mech/out/bottom_plate.stl` and the check renders
+`bottom_plate_{top,bottom,module}.png`. Print it flat, underside down, without supports: the
+hole above each counterbore starts with two 0.2 mm bridging layers (a slot, then a square).
+
 ## Open items
 
-- [ ] **Check the PBS24-202P against its datasheet** when the switches arrive: measure the pin
-      spacing with calipers, and confirm with a multimeter that pin 2 is common and 2–3 closes
-      when pressed. Cheap parts don't always match their drawings.
+- [x] **PBS24-202P contacts:** pin 2 is common, 1–2 closed at rest, 2–3 closed when pressed.
+- [ ] **PBS24-202P row spacing:** the footprint's 4.65 mm between the pin rows is too small.
+      Measure the real spacing and fix the footprint (both `pcb/` and `pcb-jlc/`) before the
+      next board order. With one row snipped, the switch sits off-centre by half the
+      difference, towards the LED; check that it still lines up with the 12.3 mm front-plate
+      hole, or move that hole.
 - [ ] **LED:** must be common anode. Check the lead order against the footprint.
-- [ ] **Transistors:** check the 2N2222A pinout of the parts you buy.
+- [x] **Transistors:** the delivered 2N2222As are E-B-C from the flat side (checked with hFE), matching the footprint.
 - [ ] **SMD board, first JLC order:** check the part orientations in JLC's placement preview
       (see [Ordering at JLCPCB](#ordering-at-jlcpcb)), and plug a cable into one board before
       fitting the rest, to confirm the box header's notch direction.

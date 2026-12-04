@@ -114,6 +114,16 @@ parts change:
 | 4N | Screw, tub to short standoff | M3 × 8 mm, button head (ISO 7380) | Instead of the 4N M3 × 6 bottom screws. 4 mm boss + 4 mm into the short standoff; the head sits in a pocket in the bottom | Order |
 | 2N | Rubber foot, stick-on | 12 mm across | Same feet, in the recesses in the bottom. Optional: the bottom is flat | Order |
 
+Optional printed bottom plate for one bare module, instead of the enclosure (see
+[design.md](design.md#bottom-plate-for-a-bare-module)). Per module:
+
+| Qty | Part | Size | Notes | Status |
+|-----|------|------|-------|--------|
+| 1 | Bottom plate, 3D printed | 82 × 88 × 9 mm | `mech/out/bottom_plate.stl`, PETG or PLA | Print |
+| 4 | Hex standoff, male-female | M3 × 5 mm + 6 mm stud | The same as under the back plate, stud up through the PCB | Order |
+| 4 | Screw, plate to standoff | M3 × 6 mm, button head (ISO 7380) | Head in a counterbore underneath | Order |
+| 4 | Nut | M3 | On the stud, on top of the PCB | Order |
+
 The lengths above are for 3 mm plates. For other sizes, run
 `uv run mech/plates.py N --panel-thickness T --pcb-spacer L --top-screw S --bottom-screw S`: it prints the LED spacer, screw
 and spacer numbers for that stack and refuses combinations that don't fit.

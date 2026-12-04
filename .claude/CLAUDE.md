@@ -63,6 +63,8 @@ pdftoppm -png -r 220 -x X -y Y -W W -H H -singlefile sch.pdf crop   # zoom on a 
 - `mech/walls.py`: the optional 3D-printed side walls (STLs in `mech/out/`), a stepped frame
   that hooks over both plate edges. Needs cadquery (`uv run --group dev`). Check `walls_N.png`
   and `walls_section.png`, and `assembly_N_usb.png` for the USB cutout.
+- `mech/bottom.py`: the optional 3D-printed bottom plate for one bare module (STL in `mech/out/`).
+  Needs cadquery (`uv run --group dev`). Check `bottom_plate_{top,bottom,module}.png`.
 - `mech/tub.py`: the optional injection-moulded tub (STEP + STL in `mech/out/`) that replaces the
   back plate and walls; the front-plate unit drops in and screws from underneath. Needs cadquery
   (`uv run --group dev`). Check `tub_N_{top,bottom,usb,section}.png`, and `assembly.py N --tub`

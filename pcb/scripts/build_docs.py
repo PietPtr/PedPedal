@@ -132,13 +132,19 @@ same way round.
 """),
     dict(slug='power-check', title='Power check (main board only)', main_only=True, refs=[],
          highlight=['J2'], text="""
-1. Plug USB into the Pico. No chips are fitted yet.
-2. Measure on **J2** (`OUT`; pin 1 is the square pad, top left, and pin 2 is next to it):
-   - pin 1 to pin 2: about **5 V**
-   - pin 3 to pin 2: about **3.3 V**
-3. Unplug USB.
+Plug USB into the Pico (no chips fitted yet) and set the meter to DC volts. Measure on the
+pins inside **J2** (`OUT`, top-left corner). The diagram shows it from above, with the board
+turned as in the pictures: notch on the left, Pico side up.
 
-If either is wrong, stop and look for solder bridges.
+![J2 seen from above](build/j2-pins.svg)
+
+| Black probe | Red probe | Expect |
+|-------------|-----------|--------|
+| pin 2 (GND) | pin 1 | about **5 V** (4.7–5.2 V) |
+| pin 2 (GND) | pin 3 | about **3.3 V** (3.2–3.4 V) |
+
+Unplug USB. If either is wrong, stop and look for solder bridges. 0 V on both usually means the Pico
+isn't soldered well; a negative reading means the probes are swapped.
 """),
     dict(slug='led', title='LED', refs=['D1'], extra=[(1, 'LED spacer, 19 mm')], text="""
 The LED must be **common anode**.
@@ -151,17 +157,29 @@ The LED must be **common anode**.
    leads.
 """),
     dict(slug='footswitch', title='Footswitch', refs=['SW1'], text="""
-1. Put the switch's 6 pins through **SW1**. Pin 1 of the switch goes in the **square pad**
-   (bottom right).
-2. Solder all 6 pins, even the unused ones: they hold the switch. Cut the pins to 3 mm or
-   less: the back plate sits close under the board.
-3. **Test** with the meter on the bottom row of SW1 pads, from the middle pad to the left
+The switch has two rows of 3 pins, one row per pole, and the board uses only one pole. The
+switch looks symmetric, so find its pins with the meter.
+
+1. **Measure.** Pick one row. Its middle pin is the common. Measure from it to each outer pin
+   of the same row:
+   - closed when released, open when pressed: **pin 1**
+   - open when released, closed when pressed: **pin 3**
+
+   Mark the pin 3 side of the switch body with a marker.
+2. **Snip off the other row** of pins, close to the switch body. The footprint's two rows of
+   holes are closer together than the switch's pins, so only one row fits.
+3. Put the remaining 3 pins through the **bottom row** of SW1 (the row nearer the board
+   edge): **pin 1** in the **square pad** (right), the common in the middle, **pin 3** in the
+   **left** pad. The top row of pads stays empty.
+4. Solder the 3 pins. Cut them to 3 mm or less: the back plate sits close under the board.
+5. **Test** with the meter on the bottom row of SW1 pads, from the middle pad to the left
    pad: open when released, closed when pressed. If it's the other way round, the switch is
    turned the wrong way.
 
-*Tip:* for a perfect fit, screw the 25 mm standoffs to the front plate and nut the switch in
-first, lay the board on them, screw the short standoffs up through it (mechanical step M2),
-and only then solder the switch.
+*Tip:* three pins hold the switch less firmly in line than six, so line it up with the front
+plate: screw the 25 mm standoffs to the front plate and nut the switch in first, lay the board
+on them, screw the short standoffs up through it (mechanical step M2), and only then solder the
+switch.
 """),
     dict(slug='chips', title='Chips', refs=[], chips=['U1', 'U2'], text="""
 1. Bend the chip legs slightly inwards on a table so they fit the socket.
@@ -201,6 +219,13 @@ class Board:
             self.fps[props['Reference']] = dict(
                 value=props.get('Value', ''), lib=f[1], x=float(at[1]), y=float(at[2]),
                 rot=float(at[3]) if len(at) > 3 else 0.0)
+
+    def pads(self, ref):
+        """[(number, x, y, net)] in footprint coordinates."""
+        f = next(f for f in find(self.tree, 'footprint')
+                 if any(p[1] == 'Reference' and p[2] == ref for p in find(f, 'property')))
+        return [(p[1], float(find1(p, 'at')[1]), float(find1(p, 'at')[2]), find1(p, 'net')[-1])
+                for p in find(f, 'pad')]
 
     def variant(self, fitted, present, chips=()):
         """Board text with only `present` footprints, and 3D models only for `fitted` ones."""
@@ -385,6 +410,45 @@ def save(arr, crop, path):
     im = im.resize((OUT_WIDTH, round(im.height * OUT_WIDTH / im.width)), Image.LANCZOS)
     im.save(path, quality=88, method=6)
 
+
+PIN_NAMES = {'+5V': ('5 V', '#d0281e'), '+3V3': ('3.3 V', '#e07800'), 'GND': ('GND', '#222'),
+             '/CLK': ('clock', '#999'), '/LATCH': ('latch', '#999'),
+             '/LED_DATA_NEXT': ('LED data', '#999'), '/SW_DATA_NEXT': ('switch data', '#999')}
+
+
+def pin_diagram(board, ref):
+    """SVG of a 2×N box header seen from above, pins labelled with their nets."""
+    S = 40                                            # px per 2.54 mm
+    pads = board.pads(ref)
+    cols = sorted({x for _, x, _, _ in pads}); rows = sorted({y for _, _, y, _ in pads})
+    W, H = 3.5 * S, (len(rows) + 3) * S              # shroud 8.9 mm wide, 17.8 mm for 2×4
+    left, top = 190, 20
+    cx0, cy0 = left + W / 2 - (len(cols) - 1) * S / 2, top + H / 2 - (len(rows) - 1) * S / 2
+    wall, notch = 0.35 * S, 1.8 * S
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{2 * left + W:.0f}" '
+           f'height="{top + H + 50:.0f}" font-family="DejaVu Sans, sans-serif" font-size="16">',
+           '<rect width="100%" height="100%" fill="#fff"/>',
+           f'<rect x="{left}" y="{top}" width="{W}" height="{H}" rx="4" fill="#2a2a2a"/>',
+           f'<rect x="{left + wall}" y="{top + wall}" width="{W - 2 * wall}" '
+           f'height="{H - 2 * wall}" fill="#5a5a5a"/>',
+           f'<rect x="{left - 1}" y="{top + H / 2 - notch / 2}" width="{wall + 2}" '
+           f'height="{notch}" fill="#5a5a5a"/>']
+    for num, x, y, net in pads:
+        name, colour = PIN_NAMES.get(net, (net.lstrip('/'), '#999'))
+        cx, cy = cx0 + cols.index(x) * S, cy0 + rows.index(y) * S
+        out.append(f'<rect x="{cx - 8}" y="{cy - 8}" width="16" height="16" fill="{colour}" '
+                   f'stroke="#d4af37" stroke-width="3"/>')
+        on_left = x == cols[0]
+        tx = left - 12 if on_left else left + W + 12
+        label = [f'<tspan fill="{colour}" font-weight="bold">{name}</tspan>',
+                 f'<tspan fill="#222">pin {num}</tspan>']
+        out.append(f'<text x="{tx}" y="{cy + 5}" text-anchor="{"end" if on_left else "start"}">'
+                   f'{"  ".join(label[::-1] if not on_left else label)}</text>'
+                   .replace('</tspan>  <tspan', '</tspan> · <tspan'))
+    out.append(f'<text x="{left + W / 2}" y="{top + H + 35}" text-anchor="middle" fill="#222">'
+               f'{ref} from above: Pico side up, notch on the left</text></svg>')
+    return '\n'.join(out) + '\n'
+
 # ----------------------------------------------------------------------------------- output
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
@@ -401,6 +465,8 @@ def main():
     docs.mkdir(parents=True, exist_ok=True)
     imgdir = docs / 'build'
     allrefs = set(board.fps)
+    imgdir.mkdir(parents=True, exist_ok=True)
+    (imgdir / 'j2-pins.svg').write_text(pin_diagram(board, 'J2'))
     main_only = {r for s in STEPS if s.get('main_only') for r in s['refs']}
     ext_only = {r for s in STEPS for r in s.get('ext_refs', [])}
 

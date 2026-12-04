@@ -167,13 +167,19 @@ same way round.
 
 ### Step 11: Power check (main board only)
 
-1. Plug USB into the Pico. No chips are fitted yet.
-2. Measure on **J2** (`OUT`; pin 1 is the square pad, top left, and pin 2 is next to it):
-   - pin 1 to pin 2: about **5 V**
-   - pin 3 to pin 2: about **3.3 V**
-3. Unplug USB.
+Plug USB into the Pico (no chips fitted yet) and set the meter to DC volts. Measure on the
+pins inside **J2** (`OUT`, top-left corner). The diagram shows it from above, with the board
+turned as in the pictures: notch on the left, Pico side up.
 
-If either is wrong, stop and look for solder bridges.
+![J2 seen from above](build/j2-pins.svg)
+
+| Black probe | Red probe | Expect |
+|-------------|-----------|--------|
+| pin 2 (GND) | pin 1 | about **5 V** (4.7–5.2 V) |
+| pin 2 (GND) | pin 3 | about **3.3 V** (3.2–3.4 V) |
+
+Unplug USB. If either is wrong, stop and look for solder bridges. 0 V on both usually means the Pico
+isn't soldered well; a negative reading means the probes are swapped.
 
 ![Step 11](build/11-power-check.webp)
 
@@ -201,17 +207,29 @@ The LED must be **common anode**.
 |------|-----|-------|
 | PBS24-202P footswitch, momentary | 1 | SW1 |
 
-1. Put the switch's 6 pins through **SW1**. Pin 1 of the switch goes in the **square pad**
-   (bottom right).
-2. Solder all 6 pins, even the unused ones: they hold the switch. Cut the pins to 3 mm or
-   less: the back plate sits close under the board.
-3. **Test** with the meter on the bottom row of SW1 pads, from the middle pad to the left
+The switch has two rows of 3 pins, one row per pole, and the board uses only one pole. The
+switch looks symmetric, so find its pins with the meter.
+
+1. **Measure.** Pick one row. Its middle pin is the common. Measure from it to each outer pin
+   of the same row:
+   - closed when released, open when pressed: **pin 1**
+   - open when released, closed when pressed: **pin 3**
+
+   Mark the pin 3 side of the switch body with a marker.
+2. **Snip off the other row** of pins, close to the switch body. The footprint's two rows of
+   holes are closer together than the switch's pins, so only one row fits.
+3. Put the remaining 3 pins through the **bottom row** of SW1 (the row nearer the board
+   edge): **pin 1** in the **square pad** (right), the common in the middle, **pin 3** in the
+   **left** pad. The top row of pads stays empty.
+4. Solder the 3 pins. Cut them to 3 mm or less: the back plate sits close under the board.
+5. **Test** with the meter on the bottom row of SW1 pads, from the middle pad to the left
    pad: open when released, closed when pressed. If it's the other way round, the switch is
    turned the wrong way.
 
-*Tip:* for a perfect fit, screw the 25 mm standoffs to the front plate and nut the switch in
-first, lay the board on them, screw the short standoffs up through it (mechanical step M2),
-and only then solder the switch.
+*Tip:* three pins hold the switch less firmly in line than six, so line it up with the front
+plate: screw the 25 mm standoffs to the front plate and nut the switch in first, lay the board
+on them, screw the short standoffs up through it (mechanical step M2), and only then solder the
+switch.
 
 ![Step 13](build/13-footswitch.webp)
 
