@@ -21,7 +21,9 @@ the unit (towards the player) on the left:
 The switch, LED, mounting-hole and chain-connector positions are read from the board file, so
 the plates follow the PCB if parts move. All dimensions are in mm.
 
-    uv run mech/plates.py 4 8    # writes mech/out/{front,back}plate_{4,8}.dxf plus check renders:
+    uv run mech/plates.py 4 8    # writes mech/out/{front,back}plate_{4,8}.dxf, and .stl (the DXF
+                                 # extruded to panel_thickness, needs cadquery from the dev group),
+                                 # plus check renders:
                                  #   *_preview.png  plate seen from above, boards and parts in grey
                                  #   *_dxf.png      the DXF file as written
                                  #   side_section.png  one module seen from the side, to scale
@@ -270,6 +272,13 @@ def write_dxf(path, p, W, H, holes):
     doc.saveas(path)
 
 
+def write_stl(dxf, stl, p):
+    """Extrude the DXF as written, so the STL is exactly the part that gets cut."""
+    import cadquery as cq
+    solid = cq.importers.importDXF(str(dxf)).wires().toPending().extrude(p.panel_thickness)
+    cq.exporters.export(solid, str(stl), tolerance=0.02, angularTolerance=0.1)
+
+
 def _plt():
     import matplotlib
     matplotlib.use('Agg')
@@ -395,6 +404,13 @@ def main():
     a = ap.parse_args()
     p = Params(**{f.name: getattr(a, f.name) for f in fields(Params)})
 
+    try:
+        import cadquery  # noqa: F401
+        stl = True
+    except ImportError:
+        stl = False
+        print('cadquery not installed, skipping the STLs (run with uv run --group dev)')
+
     board = read_board(a.board)
     a.out.mkdir(parents=True, exist_ok=True)
     for n in a.modules:
@@ -407,6 +423,9 @@ def main():
             dxf = a.out / f'{name}_{n}.dxf'
             write_dxf(dxf, p, W, H, holes)
             print(f'  wrote {dxf}')
+            if stl:
+                write_stl(dxf, dxf.with_suffix('.stl'), p)
+                print(f'  wrote {dxf.with_suffix(".stl")}')
             if a.renders:
                 title = f'{"Front" if name == "frontplate" else "Back"} plate, {n} modules'
                 preview(a.out / f'{name}_{n}_preview.png', title, p, W, H, holes, boards,

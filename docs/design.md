@@ -25,7 +25,8 @@ Both versions can be mixed in one chain.
   one thermal spoke to the ground pour.
 - `pcb/footswitches.pretty/PBS24-202P.kicad_mod`: footprint for the footswitch. It isn't in
   the KiCad library. The project's `fp-lib-table` registers it as `footswitches`.
-- `mech/plates.py`: generates the laser-cut front and back plate DXFs in `mech/out/`. Run it
+- `mech/plates.py`: generates the laser-cut front and back plate DXFs in `mech/out/`, plus
+  STLs of the same plates for 3D viewers or printing. Run it
   with `uv run` (the repository's `pyproject.toml` holds the Python dependencies).
 - `mech/tub.py`: generates the optional injection-moulded tub (STEP and STL in `mech/out/`)
   that replaces the back plate and walls; see [Moulded tub](#moulded-tub-option).
@@ -424,10 +425,12 @@ back plate; on the real boards they are cut short (see *Under the PCB*).
 - **Generator:** `uv run mech/plates.py 4 8` writes `mech/out/frontplate_N.dxf` and
   `backplate_N.dxf` for 4 and 8 modules. It reads the switch, LED, mounting-hole and
   chain-connector positions from `pcb/footswitch.kicad_pcb`, so the plates follow the board
-  if parts move. Every dimension is a command-line option (`--help` lists them). Next to each
-  DXF it writes two check renders: `*_preview.png` (the plate seen from above with the boards
-  and parts in grey, and the feet under the back plate) and `*_dxf.png` (the DXF file itself,
-  read back with ezdxf).
+  if parts move. Every dimension is a command-line option (`--help` lists them). Each DXF also
+  gets an STL (`frontplate_N.stl`, `backplate_N.stl`): the DXF read back and extruded to the
+  panel thickness, so it's exactly the cut part. The STLs need cadquery, which is in the `dev`
+  group (`uv run` installs it by default). Next to each DXF it writes two check renders:
+  `*_preview.png` (the plate seen from above with the boards and parts in grey, and the feet
+  under the back plate) and `*_dxf.png` (the DXF file itself, read back with ezdxf).
 - **Columns:** at the board's mounting holes, 4 per module, 16 for 4 modules and 32 for 8.
   The hole rows are 27.2 and 82 mm from the board's back edge, so the front plate overhangs
   the back row by about 32 mm towards the back of the unit and the front row by about 9 mm.

@@ -57,7 +57,7 @@ pdftoppm -png -r 220 -x X -y Y -W W -H H -singlefile sch.pdf crop   # zoom on a 
 
 - Python: the repository root is a uv project (`pyproject.toml`). Run scripts with `uv run`
   and add dependencies with `uv add`, not pip.
-- `mech/plates.py`: the laser-cut front and back plates. It writes DXFs to `mech/out/` and reads
+- `mech/plates.py`: the laser-cut front and back plates. It writes DXFs (and STLs of them, 3 mm thick) to `mech/out/` and reads
   part positions from the board. It also writes check renders (`_preview.png`, `_dxf.png`)
   there; look at them after every change.
 - `mech/walls.py`: the optional 3D-printed side walls (STLs in `mech/out/`), a stepped frame
