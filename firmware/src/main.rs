@@ -2,7 +2,8 @@
 //!
 //! - Scans the module chain every millisecond (see `chain.rs`).
 //! - Sends each pedal's MIDI message over USB MIDI, in momentary or latch mode.
-//! - Lights each pedal's LED in its colour while the pedal is on.
+//! - Lights each pedal's LED in its colour and brightness while the pedal is on, after a
+//!   startup animation (see `footswitch_core::leds`).
 //! - Takes configuration as SysEx on the same USB MIDI port (see `footswitch_core::protocol`),
 //!   and keeps it in flash (see `storage.rs`).
 //!
@@ -15,7 +16,7 @@ mod storage;
 
 use defmt::{info, warn};
 use defmt_rtt as _;
-use embedded_hal::digital::OutputPin;
+use embedded_hal::pwm::SetDutyCycle;
 use heapless::Deque;
 use panic_probe as _;
 
@@ -24,7 +25,8 @@ use usb_device::class_prelude::UsbBusAllocator;
 use usb_device::prelude::*;
 use usbd_midi::UsbMidiClass;
 
-use footswitch_core::engine::{Engine, SCAN_INTERVAL_US};
+use footswitch_core::engine::{Engine, SCAN_INTERVAL_US, decode_chain};
+use footswitch_core::leds::{self, Dimmer, Light};
 use footswitch_core::protocol::{
     self, DeviceInfo, PROTOCOL_VERSION, Request, RequestError, Response, Status,
 };
@@ -77,9 +79,7 @@ fn main() -> ! {
     let timer = hal::Timer::new(pac.TIMER, &mut pac.RESETS, &clocks);
     let pins = hal::gpio::Pins::new(pac.IO_BANK0, pac.PADS_BANK0, sio.gpio_bank0, &mut pac.RESETS);
 
-    // The Pico's own LED (GP25): on while the USB host has configured the device.
-    let mut status_led = pins.gpio25.into_push_pull_output();
-
+    // The 595s power up with random outputs, so start the chain before anything else.
     let mut chain = chain::Chain::new(
         pac.PIO0,
         &mut pac.RESETS,
@@ -90,6 +90,22 @@ fn main() -> ! {
             pins.gpio19.into_function().into_pull_type(),
         ),
     );
+    let config = storage::load().unwrap_or_else(|| {
+        info!("no saved config, using defaults");
+        Config::default()
+    });
+    let mut dimmer = Dimmer::new();
+    let start = timer.get_counter().ticks();
+    let first_leds = leds::startup(0, &config, MAX_PEDALS).unwrap();
+    chain.scan(&dimmer.frame(&first_leds), MAX_PEDALS);
+
+    // The Pico's own LED (GP25), on PWM slice 4 channel B: lit while the USB host has
+    // configured the device.
+    let mut pwm_slices = hal::pwm::Slices::new(pac.PWM, &mut pac.RESETS);
+    let pwm = &mut pwm_slices.pwm4;
+    pwm.enable();
+    let status_led = &mut pwm.channel_b;
+    status_led.output_to(pins.gpio25);
 
     let usb_bus = UsbBusAllocator::new(hal::usb::UsbBus::new(
         pac.USBCTRL_REGS,
@@ -105,10 +121,6 @@ fn main() -> ! {
         .device_class(0) // the class is given per interface
         .build();
 
-    let config = storage::load().unwrap_or_else(|| {
-        info!("no saved config, using defaults");
-        Config::default()
-    });
     let mut app = App {
         config,
         engine: Engine::new(),
@@ -120,6 +132,8 @@ fn main() -> ! {
     let mut next_scan = timer.get_counter().ticks();
     // When the host last took a packet (or the queue was last empty).
     let mut last_tx = next_scan;
+    let mut startup_done = false;
+    let mut chain_len = MAX_PEDALS;
     loop {
         // USB: receive configuration requests.
         if usb_dev.poll(&mut [&mut midi]) {
@@ -158,7 +172,24 @@ fn main() -> ! {
         } else {
             app.tx.clear();
         }
-        let _ = status_led.set_state(configured.into());
+        let pico_level = if configured { app.config.settings.pico_led_brightness } else { 0 };
+        let pico_duty = leds::duty(leds::percent_to_level(pico_level)).min(u16::MAX as u32);
+        let _ = status_led.set_duty_cycle(pico_duty as u16);
+
+        // An LED frame on every pass, for the dimming. The engine only takes every
+        // SCAN_INTERVAL_US's worth, since its debounce timing counts scans.
+        let startup = (!startup_done)
+            .then(|| leds::startup(now - start, &app.config, app.engine.connected()))
+            .flatten();
+        startup_done = startup.is_none();
+        let lights = startup.unwrap_or_else(|| {
+            core::array::from_fn(|i| {
+                let bits = app.engine.led_bits(&app.config, i);
+                Light::new(bits, app.config.pedals[i].brightness)
+            })
+        });
+        let switches = chain.scan(&dimmer.frame(&lights), chain_len);
+        chain_len = decode_chain(&switches, false).0 + 1;
 
         if now >= next_scan {
             next_scan += SCAN_INTERVAL_US as u64;
@@ -166,8 +197,6 @@ fn main() -> ! {
                 // We fell behind (e.g. while saving to flash); don't try to catch up.
                 next_scan = now + SCAN_INTERVAL_US as u64;
             }
-            let leds = core::array::from_fn(|i| app.engine.led_bits(&app.config, i));
-            let switches = chain.scan(&leds);
             app.scan(&switches);
         }
 

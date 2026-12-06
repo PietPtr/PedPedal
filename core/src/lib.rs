@@ -6,6 +6,7 @@
 //! - [`usb`]: USB-MIDI event packets (4 bytes each) to and from MIDI byte streams.
 //! - [`engine`]: the pedal state machine: debouncing, momentary/latch, LED state and the MIDI
 //!   messages to send.
+//! - [`leds`]: LED dimming over the on/off shift registers, and the startup animation.
 //!
 //! Everything is `no_std` and allocation-free, so the firmware uses it as-is and it can be unit
 //! tested on the host.
@@ -16,6 +17,7 @@ extern crate std;
 
 pub mod config;
 pub mod engine;
+pub mod leds;
 pub mod protocol;
 pub mod usb;
 

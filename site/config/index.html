@@ -6,7 +6,7 @@
     <title>Configure PedPedal</title>
     <meta
       name="description"
-      content="Configure your PedPedal footswitch in the browser over Web MIDI: each pedal's MIDI message, momentary or latching mode, and LED colour. Update its firmware from the same page."
+      content="Configure your PedPedal footswitch in the browser over Web MIDI: each pedal's MIDI message, momentary or latching mode, and LED colour and brightness. Update its firmware from the same page."
     />
     <meta name="theme-color" content="#050507" />
     <link rel="preload" href="../fonts/unbounded-800.woff2" as="font" type="font/woff2" crossorigin />
@@ -89,6 +89,11 @@
           </div>
         </div>
 
+        <p id="outdated" class="note" hidden>
+          This footswitch's firmware is too old for this page. Update the firmware to configure
+          it; saved pedal settings are kept.
+        </p>
+
         <p id="no-modules" class="note" hidden>
           No pedal modules detected. Showing pedal 1's settings; check the cables between
           modules.
@@ -99,7 +104,7 @@
         <details class="panel advanced">
           <summary>Device settings</summary>
           <div class="adv-grid">
-            <label class="switch-row">
+            <label class="switch-row needs-protocol">
               <input id="invert" type="checkbox" />
               <span class="switch" aria-hidden="true"></span>
               <span>
@@ -108,6 +113,17 @@
                   while it is up.</small>
               </span>
             </label>
+            <div class="adv-action needs-protocol">
+              <span>
+                <b>Pico LED brightness</b>
+                <small>The small LED on the Pico, lit while the footswitch is connected over USB.
+                  0 turns it off.</small>
+              </span>
+              <label class="bright">
+                <input id="pico-bright" type="range" min="0" max="100" step="1" aria-label="Pico LED brightness" />
+                <output id="pico-bright-val"></output>
+              </label>
+            </div>
             <div class="adv-action">
               <span>
                 <b>Factory defaults</b>
@@ -157,6 +173,11 @@
         <fieldset class="colors">
           <legend>LED colour</legend>
           <div class="swatch-row"></div>
+          <label class="bright">
+            <span>Brightness</span>
+            <input class="p-bright" type="range" min="1" max="100" step="1" />
+            <output class="p-bright-val"></output>
+          </label>
         </fieldset>
 
         <fieldset class="midi">

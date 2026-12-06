@@ -187,6 +187,11 @@ impl Footswitch {
         self.update_pedal(index, |p| p.color = color)
     }
 
+    /// Changes one pedal's LED brightness, in percent (0–100).
+    pub fn set_brightness(&mut self, index: usize, percent: u8) -> Result<()> {
+        self.update_pedal(index, |p| p.brightness = percent)
+    }
+
     /// Changes the MIDI message one pedal sends.
     pub fn set_message(&mut self, index: usize, message: Message) -> Result<()> {
         self.update_pedal(index, |p| p.message = message)

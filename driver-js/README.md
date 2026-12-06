@@ -22,7 +22,7 @@ await fs.save();                             // keep it after power-off
 Messages are `{ kind: "none" }`, `{ kind: "note", channel, note, velocity }`,
 `{ kind: "cc", channel, controller, onValue, offValue }` or `{ kind: "pc", channel, program }`.
 
-Also: `pedal`, `pedals`, `setPedal`, `updatePedal`, `setAllColors`, `settings`, `setSettings`,
+Also: `pedal`, `pedals`, `setPedal`, `updatePedal`, `setBrightness`, `setAllColors`, `settings`, `setSettings`,
 `states`, `resetDefaults`, `enterBootloader`, `close`, `listPorts`, `allPortNames`. Every
 method returns a promise; requests are sent one at a time. Errors are `FootswitchError` with a
 `kind` (`"not-found"`, `"timeout"`, `"rejected"`, …).

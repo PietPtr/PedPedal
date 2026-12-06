@@ -189,6 +189,8 @@ a.btn { color: var(--fg); white-space: nowrap; }
   transition: background .08s, box-shadow .08s;
 }
 .led.on {
+  /* The LED dims with a gamma of 2, like the firmware does. */
+  opacity: calc(.35 + .65 * var(--bright, 1) * var(--bright, 1));
   background: radial-gradient(circle at 35% 30%, #fff, var(--led) 45%);
   box-shadow: 0 0 14px 2px var(--led), 0 0 36px 6px color-mix(in srgb, var(--led) 45%, transparent);
   border-color: transparent;
@@ -249,6 +251,13 @@ legend {
 }
 .swatch input:checked + span { outline: 2px solid var(--fg); outline-offset: 3px; transform: scale(1.05); }
 .swatch input:focus-visible + span { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+/* brightness sliders */
+.colors { display: flex; flex-direction: column; gap: 12px; }
+.bright { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--muted); }
+.bright input { flex: 1 1 auto; min-width: 0; accent-color: var(--blue); }
+.bright output { flex: 0 0 4ch; text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
+.adv-action .bright { flex: 0 1 260px; width: 100%; }
 
 /* MIDI fields */
 .midi { display: flex; flex-direction: column; gap: 10px; }

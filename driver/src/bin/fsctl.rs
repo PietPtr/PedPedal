@@ -32,7 +32,7 @@ enum Cmd {
     ///   fsctl set 2 --cc 64 --channel 1 --on 127 --off 0
     ///   fsctl set 3 --note 36 --velocity 100 --channel 10
     ///   fsctl set 4 --pc 5
-    ///   fsctl set all --color blue
+    ///   fsctl set all --color blue --brightness 40
     #[command(verbatim_doc_comment)]
     Set(SetArgs),
     /// Print which pedals are on / held down.
@@ -45,6 +45,11 @@ enum Cmd {
     Invert {
         #[arg(value_parser = ["on", "off"])]
         value: String,
+    },
+    /// Set the brightness of the Pico's own LED (lit while USB is up), 0–100 %.
+    PicoLed {
+        #[arg(value_parser = clap::value_parser!(u8).range(0..=100))]
+        brightness: u8,
     },
     /// Write the current config to flash, so it survives power-off.
     Save,
@@ -62,6 +67,9 @@ struct SetArgs {
     mode: Option<ModeArg>,
     #[arg(long)]
     color: Option<ColorArg>,
+    /// LED brightness, 0–100 %.
+    #[arg(long, value_parser = clap::value_parser!(u8).range(0..=100))]
+    brightness: Option<u8>,
 
     /// Send this note (0–127): Note On when on, Note Off when off.
     #[arg(long, group = "kind", value_parser = clap::value_parser!(u8).range(0..128))]
@@ -156,8 +164,14 @@ fn run(cli: Cli) -> Res {
         Cmd::Set(args) => set(&mut fs, &args)?,
         Cmd::State { watch } => state(&mut fs, watch)?,
         Cmd::Invert { value } => {
-            fs.set_settings(Settings { invert_switches: value == "on" })?;
+            let s = fs.settings()?;
+            fs.set_settings(Settings { invert_switches: value == "on", ..s })?;
             println!("switch inversion {value} (run `fsctl save` to keep it)");
+        }
+        Cmd::PicoLed { brightness } => {
+            let s = fs.settings()?;
+            fs.set_settings(Settings { pico_led_brightness: brightness, ..s })?;
+            println!("Pico LED brightness {brightness} % (run `fsctl save` to keep it)");
         }
         Cmd::Save => {
             fs.save()?;
@@ -181,20 +195,23 @@ fn show(fs: &mut Footswitch) -> Res {
     println!("port:      {}", fs.port_name());
     println!("firmware:  {a}.{b}.{c} (protocol {})", info.protocol_version);
     println!("pedals:    {} connected (max {})", info.connected_pedals, info.max_pedals);
-    println!("inverted:  {}", if fs.settings()?.invert_switches { "yes" } else { "no" });
+    let settings = fs.settings()?;
+    println!("inverted:  {}", if settings.invert_switches { "yes" } else { "no" });
+    println!("pico led:  {} %", settings.pico_led_brightness);
     let states = fs.states()?;
     // Show at least one pedal, so the defaults are visible even with no modules detected.
     let n = (info.connected_pedals as usize).max(1);
     println!();
-    println!("pedal  mode       color    on    midi");
+    println!("pedal  mode       color    bright  on    midi");
     for i in 0..n {
         let p = fs.pedal(i)?;
         let on = if states.active & (1 << i) != 0 { "on" } else { "-" };
         println!(
-            "{:<6} {:<10} {:<8} {:<5} {}",
+            "{:<6} {:<10} {:<8} {:<7} {:<5} {}",
             i + 1,
             mode_name(p.mode),
             p.color.name(),
+            format!("{} %", p.brightness),
             on,
             describe(&p.message)
         );
@@ -217,7 +234,14 @@ fn set(fs: &mut Footswitch, a: &SetArgs) -> Res {
         apply(&mut p, a);
         fs.set_pedal(i, &p)?;
         if pedals.len() == 1 {
-            println!("pedal {}: {} {} {}", i + 1, mode_name(p.mode), p.color.name(), describe(&p.message));
+            println!(
+                "pedal {}: {} {} {} % {}",
+                i + 1,
+                mode_name(p.mode),
+                p.color.name(),
+                p.brightness,
+                describe(&p.message)
+            );
         }
     }
     if pedals.len() > 1 {
@@ -240,6 +264,9 @@ fn apply(p: &mut PedalConfig, a: &SetArgs) {
     }
     if let Some(c) = a.color {
         p.color = c.into();
+    }
+    if let Some(b) = a.brightness {
+        p.brightness = b;
     }
 
     // Values from the existing message, used where an option isn't given.

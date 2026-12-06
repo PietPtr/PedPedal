@@ -6,10 +6,14 @@
 //! 2. LATCH high: every 595 copies what was shifted in during the previous scan to its outputs.
 //! 3. 8 × MAX_PEDALS times: set LED_DATA, sample SW_DATA, pulse CLK high.
 //!
-//! The firmware always clocks MAX_PEDALS bytes, whatever the number of modules. Switch bytes
-//! after the last module read 0 (the end-of-chain pull-down), which is how the module count is
-//! found. LED bytes go out last module first, so the final bytes sent are the ones that stay in
-//! the chain: whatever the chain length, module k ends up holding `leds[k]`.
+//! A transfer clocks `n` bytes. Switch bytes after the last module read 0 (the end-of-chain
+//! pull-down), which is how the module count is found. LED bytes go out last module first, so
+//! the final bytes sent are the ones that stay in the chain: with `n` at least the number of
+//! modules, module k ends up holding `leds[k]`.
+//!
+//! The firmware clocks one byte more than the modules it found last time, so a module plugged
+//! onto the end shows up on the next transfer. Keeping transfers short keeps the LED frame rate
+//! up, which the software dimming needs (see `footswitch_core::leds`).
 
 use footswitch_core::MAX_PEDALS;
 use rp2040_hal::gpio::{FunctionPio0, Pin, PullDown, PullNone, bank0};
@@ -63,7 +67,7 @@ impl Chain {
         let (mut pio, sm0, _, _, _) = pio0.split(resets);
         let installed = pio.install(&program.program).unwrap();
         // 125 MHz / 31.25 = 4 MHz PIO clock. A bit takes 7 PIO cycles, so CLK runs at about
-        // 570 kHz: slow, for margin on long ribbon chains. 16 modules scan in about 250 µs.
+        // 570 kHz: slow, for margin on long ribbon chains. A transfer takes about 14 µs per byte.
         let (mut sm, rx, tx) = PIOBuilder::from_installed_program(installed)
             .side_set_pin_base(CLK)
             .out_pins(LED_DATA, 1)
@@ -86,16 +90,18 @@ impl Chain {
         Chain { tx, rx, _pins: pins }
     }
 
-    /// Runs one scan: shows `leds` (module 1 first; bit 0 red, 1 green, 2 blue) after the next
-    /// latch, and returns the switch bytes read (module 1 first).
+    /// Runs one transfer of `n` bytes (1–MAX_PEDALS): shows `leds` (module 1 first; bit 0 red,
+    /// 1 green, 2 blue) after the next latch, and returns the switch bytes read (module 1 first;
+    /// 0 past `n`).
     ///
-    /// LEDs lag one scan behind: the 595s latch the data at the start of the next scan.
-    pub fn scan(&mut self, leds: &[u8; MAX_PEDALS]) -> [u8; MAX_PEDALS] {
+    /// LEDs lag one transfer behind: the 595s latch the data at the start of the next one.
+    pub fn scan(&mut self, leds: &[u8; MAX_PEDALS], n: usize) -> [u8; MAX_PEDALS] {
+        let n = n.clamp(1, MAX_PEDALS);
         let mut switches = [0u8; MAX_PEDALS];
-        while !self.tx.write((MAX_PEDALS - 1) as u32) {}
+        while !self.tx.write((n - 1) as u32) {}
         let (mut sent, mut got) = (0, 0);
-        while got < MAX_PEDALS {
-            if sent < MAX_PEDALS && self.tx.write((leds[MAX_PEDALS - 1 - sent] as u32) << 24) {
+        while got < n {
+            if sent < n && self.tx.write((leds[n - 1 - sent] as u32) << 24) {
                 sent += 1;
             }
             if let Some(w) = self.rx.read() {

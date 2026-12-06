@@ -9,9 +9,9 @@
 //! | Command | Request payload        | Response payload                                   |
 //! |---------|------------------------|----------------------------------------------------|
 //! | 01 GetInfo         | –           | protocol, fw major/minor/patch, max pedals, connected pedals |
-//! | 02 GetPedal        | index       | index, pedal config (7 bytes, see [`PedalConfig::encode`]) |
+//! | 02 GetPedal        | index       | index, pedal config (8 bytes, see [`PedalConfig::encode`]) |
 //! | 03 SetPedal        | index, pedal config | –                                          |
-//! | 04 GetSettings     | –           | settings (1 byte)                                  |
+//! | 04 GetSettings     | –           | settings (2 bytes)                                 |
 //! | 05 SetSettings     | settings    | –                                                  |
 //! | 06 GetState        | –           | connected, active (3 bytes), pressed (3 bytes)     |
 //! | 07 Save            | –           | – (writes the config to flash)                     |
@@ -26,7 +26,8 @@ use crate::config::{PedalConfig, Settings};
 
 pub const HEADER: [u8; 4] = [0xF0, 0x7D, 0x46, 0x53];
 pub const SYSEX_END: u8 = 0xF7;
-pub const PROTOCOL_VERSION: u8 = 1;
+/// 2 added LED brightness to the pedal config and settings.
+pub const PROTOCOL_VERSION: u8 = 2;
 /// Upper bound on any request or response, including F0 and F7.
 pub const MAX_MESSAGE_LEN: usize = 24;
 
@@ -358,10 +359,11 @@ mod tests {
                     mode: Mode::Latch,
                     color: Color::Magenta,
                     message: Message::Note { channel: 9, note: 38, velocity: 127 },
+                    brightness: 55,
                 },
             },
             Request::GetSettings,
-            Request::SetSettings(Settings { invert_switches: true }),
+            Request::SetSettings(Settings { invert_switches: true, pico_led_brightness: 20 }),
             Request::GetState,
             Request::Save,
             Request::ResetDefaults,
@@ -416,7 +418,10 @@ mod tests {
                 Command::GetPedal,
                 Response::Pedal { index: 2, config: PedalConfig::default_for(2) },
             ),
-            (Command::GetSettings, Response::Settings(Settings { invert_switches: true })),
+            (
+                Command::GetSettings,
+                Response::Settings(Settings { invert_switches: true, pico_led_brightness: 0 }),
+            ),
             (
                 Command::GetState,
                 Response::State(PedalStates { connected: 16, active: 0xA5C3, pressed: 0xFFFF }),

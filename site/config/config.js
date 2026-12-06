@@ -3,7 +3,7 @@
 // counts both from 0.
 
 import {
-  COLOR_NAMES, Footswitch, PORT_NAME, defaultPedal, isValidPedal, requestAccess,
+  COLOR_NAMES, Footswitch, PORT_NAME, PROTOCOL_VERSION, defaultPedal, isValidPedal, requestAccess,
 } from "./footswitch.js";
 import { Picoboot, PicobootError, isBootsel, parseUf2 } from "./picoboot.js";
 
@@ -24,6 +24,8 @@ let connecting = false;
 let dirty = false;
 let pollGen = 0; // bumped to stop the polling loop
 let shownCount = -1; // connected pedals, as last loaded
+let outdated = false; // the footswitch speaks another protocol version: only offer the update
+let settings = null; // device settings, as last read or set
 let latest = null; // firmware/firmware.json: the firmware shipped with this page
 let bootDevice = null; // a Pico in BOOTSEL mode (USBDevice) the page may use
 let flashState = "idle";
@@ -151,22 +153,38 @@ function onPortChange(e) {
 
 async function loadDevice() {
   const info = await fs.info();
-  const settings = await fs.settings();
   $("d-port").textContent = fs.portName;
   $("d-fw").textContent = info.firmwareVersion.join(".");
   const update = latest && newerVersion(latest.version.split(".").map(Number), info.firmwareVersion);
   $("fw-update").hidden = !update;
   $("fw-update").textContent = update ? `${latest.version} available` : "";
-  $("invert").checked = settings.invertSwitches;
-  await loadPedals(info.connectedPedals);
+  outdated = info.protocolVersion !== PROTOCOL_VERSION;
+  $("outdated").hidden = !outdated;
+  for (const el of document.querySelectorAll(".needs-protocol")) el.hidden = outdated;
+  if (outdated) {
+    showCount(info.connectedPedals);
+    $("no-modules").hidden = true;
+    cards = [];
+    $("pedals").replaceChildren();
+  } else {
+    settings = await fs.settings();
+    $("invert").checked = settings.invertSwitches;
+    $("pico-bright").value = settings.picoLedBrightness;
+    $("pico-bright-val").textContent = `${settings.picoLedBrightness}%`;
+    await loadPedals(info.connectedPedals);
+  }
   if (!flashing) renderFlash("idle");
   syncPanels();
   setDirty(false, false);
 }
 
-async function loadPedals(count) {
+function showCount(count) {
   shownCount = count;
   $("d-count").textContent = `${count} connected`;
+}
+
+async function loadPedals(count) {
+  showCount(count);
   $("no-modules").hidden = count > 0;
   // Show at least one pedal, so the settings are visible with no modules detected.
   const n = Math.max(count, 1);
@@ -222,6 +240,17 @@ function makeCard(index, config) {
     apply(card);
   });
   ch.addEventListener("change", () => apply(card));
+
+  // Applied while dragging, so the pedal's LED can be watched; `apply` skips unchanged values.
+  const bright = el.querySelector(".p-bright");
+  bright.value = config.brightness;
+  bright.addEventListener("input", () => {
+    el.querySelector(".p-bright-val").textContent = `${bright.value}%`;
+    clearTimeout(card.timer);
+    card.timer = setTimeout(() => apply(card), 60);
+  });
+  bright.addEventListener("change", () => apply(card));
+  el.querySelector(".p-bright-val").textContent = `${config.brightness}%`;
 
   renderFields(card, config.message);
   updateLed(card, false, false);
@@ -324,6 +353,7 @@ function readCard(card) {
     mode: Number(el.querySelector(".seg input:checked").value),
     color: Number(el.querySelector(".swatch input:checked").value),
     message,
+    brightness: Number(el.querySelector(".p-bright").value),
   };
 }
 
@@ -344,7 +374,8 @@ async function apply(card) {
 function updateLed(card, on, pressed) {
   const led = card.el.querySelector(".led");
   led.style.setProperty("--led", LED_CSS[card.config.color]);
-  led.classList.toggle("on", on && card.config.color !== 0);
+  led.style.setProperty("--bright", card.config.brightness / 100);
+  led.classList.toggle("on", on && card.config.color !== 0 && card.config.brightness > 0);
   led.classList.toggle("pressed", pressed);
 }
 
@@ -360,7 +391,8 @@ async function startPolling() {
       if (gen !== pollGen) return;
       // Modules plugged in or out: reload the cards.
       if (s.connected !== shownCount) {
-        await loadPedals(s.connected);
+        if (outdated) showCount(s.connected);
+        else await loadPedals(s.connected);
       }
       for (const c of cards) updateLed(c, (s.active >> c.index) & 1, (s.pressed >> c.index) & 1);
     } catch (e) {
@@ -397,13 +429,38 @@ $("save-btn").addEventListener("click", (e) => run(e.currentTarget, async () => 
 
 $("invert").addEventListener("change", async (e) => {
   try {
-    await fs.setSettings({ invertSwitches: e.target.checked });
-    setDirty(true);
+    await setSettings({ invertSwitches: e.target.checked });
   } catch (err) {
     e.target.checked = !e.target.checked;
     toast(err.message, true);
   }
 });
+
+let picoTimer = 0;
+$("pico-bright").addEventListener("input", (e) => {
+  $("pico-bright-val").textContent = `${e.target.value}%`;
+  clearTimeout(picoTimer);
+  picoTimer = setTimeout(applyPicoBrightness, 60);
+});
+$("pico-bright").addEventListener("change", applyPicoBrightness);
+
+async function applyPicoBrightness() {
+  clearTimeout(picoTimer);
+  const v = Number($("pico-bright").value);
+  if (!fs || v === settings.picoLedBrightness) return;
+  try {
+    await setSettings({ picoLedBrightness: v });
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+async function setSettings(change) {
+  const next = { ...settings, ...change };
+  await fs.setSettings(next);
+  settings = next;
+  setDirty(true);
+}
 
 $("reset-btn").addEventListener("click", (e) => {
   if (!confirm("Reset every pedal to the factory defaults? Nothing is lost until you save.")) return;

@@ -20,7 +20,7 @@ with Footswitch.open() as fs:                 # first port with "Footswitch" in 
     fs.save()                                 # keep it after power-off
 ```
 
-Also: `pedal`, `pedals`, `set_pedal`, `update_pedal`, `set_all_colors`, `settings`,
+Also: `pedal`, `pedals`, `set_pedal`, `update_pedal`, `set_brightness`, `set_all_colors`, `settings`,
 `set_settings`, `states`, `reset_defaults`, `enter_bootloader`, `list_ports`,
 `all_port_names`. Errors are subclasses of `FootswitchError`.
 

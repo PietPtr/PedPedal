@@ -27,10 +27,13 @@ cd firmware && cargo build --release
 
 ## Behaviour
 
-- **Scan:** PIO0 scans the module chain every 1 ms (GP16 CLK, GP17 LATCH, GP18 LED_DATA,
-  GP19 SW_DATA; see [design.md](design.md#scan-timing)). It always clocks 16 bytes. The first
-  byte whose marker bit (165 input H) is 0 ends the chain, so the module count needs no setting.
-  Modules can be added or removed while the device is running.
+- **Scan:** PIO0 transfers to and from the module chain back to back (GP16 CLK, GP17 LATCH,
+  GP18 LED_DATA, GP19 SW_DATA; see [design.md](design.md#scan-timing)). Each transfer clocks
+  one byte more than the modules found by the one before, about 14 µs per byte, so with 4
+  modules there are over 10 000 transfers a second. The first byte whose marker bit (165
+  input H) is 0 ends the chain, so the module count needs no setting, and a module plugged
+  onto the end shows up on the next transfer. Modules can be added or removed while the device
+  is running. The pedal logic takes the switch bytes once every 1 ms.
 - **Switch:** the footswitch is momentary hardware (PBS24-202P, momentary type). Latching is
   done in firmware.
 - **Debounce:** a change has to be read on 2 scans in a row (filters glitches on the ribbon).
@@ -40,8 +43,19 @@ cd firmware && cargo build --release
   on press and its "off" message on release.
 - **Latch mode:** each press toggles the pedal. It sends "on" when it turns on and "off" when
   it turns off. Releasing the switch does nothing.
-- **LED:** lit in the pedal's colour while the pedal is on, off otherwise. There are 7 colours:
-  red, green, yellow, blue, magenta, cyan and white. Colour `off` keeps the LED dark.
+- **LED:** lit in the pedal's colour and brightness while the pedal is on, off otherwise. There
+  are 7 colours: red, green, yellow, blue, magenta, cyan and white. Colour `off` keeps the LED
+  dark. The 595s can only switch a channel fully on or off, so brightness (0–100 %) is done by
+  switching the LED on for only some of the transfers, spread as evenly as possible
+  (sigma-delta modulation, `core/src/leds.rs`). Brightness follows a gamma of 2, so 50 % looks
+  about half as bright. Below about 9 % the LED stays at a floor of 1/128 duty, because any
+  less would visibly flicker.
+- **Startup animation:** at power-on every LED lights white, fades out, and then the LEDs
+  light up one after another in their own colours, from the module with the Pico outwards
+  (about 1 s with 4 modules). The 595s power up with random outputs; the firmware starts the
+  chain before anything else, so that random flash is as short as possible and runs straight
+  into the white. Pedals work during the animation; their LEDs show the pedal state once it
+  ends.
 - **MIDI messages**, one per pedal:
   - **Note**: Note On (with the set velocity) when on, Note Off when off.
   - **CC**: the controller with the "on" value when on, the "off" value when off.
@@ -61,8 +75,9 @@ cd firmware && cargo build --release
   4 KiB sector of the Pico's flash (`memory.x` keeps the program out of that sector). Saving
   takes about 50 ms, and the pedals are not scanned during that time, so don't save
   mid-song.
-- **Pico LED (GP25):** on while the computer has the USB device set up. It is only visible
-  with the enclosure open.
+- **Pico LED (GP25):** on while the computer has the USB device set up, at the brightness set
+  with `fsctl pico-led` or on the config page (hardware PWM; 0 turns it off). It is only
+  visible with the enclosure open.
 
 ## Flashing
 
@@ -114,8 +129,9 @@ defmt log output.
 
 ## Config page
 
-`site/config/` on the product site: connect, then set each pedal's mode, colour and MIDI
-message, and save. It also flashes firmware (see [Flashing](#from-the-config-page)). It shows the pedals' LEDs live. It needs Web MIDI with SysEx: Chrome, Edge
+`site/config/` on the product site: connect, then set each pedal's mode, colour, brightness
+and MIDI message, and save. A footswitch whose firmware speaks another protocol version only
+gets the firmware update offered. It also flashes firmware (see [Flashing](#from-the-config-page)). It shows the pedals' LEDs live. It needs Web MIDI with SysEx: Chrome, Edge
 or Firefox (not Safari), served over https:// or from localhost. To run it locally:
 
 ```sh
@@ -139,11 +155,13 @@ fsctl set 3 --note 36 --velocity 100 --channel 10
 fsctl set 4 --pc 5
 fsctl set 5 --no-midi
 fsctl set all --color blue
+fsctl set 2 --brightness 30                 # LED brightness, 0–100 %
 fsctl set 1 --color cyan --save             # set and save in one go
 fsctl state --watch                         # live view of pedals on / held
 fsctl save                                  # keep the config after power-off
 fsctl reset                                 # factory defaults (then save to keep them)
 fsctl invert on|off                         # for switches with swapped contacts
+fsctl pico-led 20                           # Pico LED brightness, 0–100 % (0 = off)
 fsctl bootloader                            # reboot into the USB bootloader
 fsctl ports                                 # list MIDI ports; --port NAME picks another
 ```

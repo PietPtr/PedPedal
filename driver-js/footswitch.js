@@ -38,9 +38,12 @@ export const DEFAULT_TIMEOUT = 1000;
 /** The most pedals (modules) the firmware scans. */
 export const MAX_PEDALS = 16;
 
+/** LED brightnesses are in percent, 0 to this. */
+export const MAX_BRIGHTNESS = 100;
+
 export const HEADER = [0xf0, 0x7d, 0x46, 0x53];
 export const SYSEX_END = 0xf7;
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 const RESPONSE_FLAG = 0x40;
 
 // ---- config types (core/src/config.rs) ----
@@ -77,10 +80,12 @@ export const Mode = Object.freeze({
 //   { kind: "pc", channel, program }                          Program Change when on
 // Channels are 0–15, everything else 0–127, note velocity 1–127.
 //
-// A pedal config is { mode, color, message }. Device settings are { invertSwitches }.
+// A pedal config is { mode, color, message, brightness }, brightness in percent
+// (0–MAX_BRIGHTNESS). Device settings are { invertSwitches, picoLedBrightness }.
 
 const isByte7 = (v) => Number.isInteger(v) && v >= 0 && v < 128;
 const isChannel = (v) => Number.isInteger(v) && v >= 0 && v < 16;
+const isBrightness = (v) => Number.isInteger(v) && v >= 0 && v <= MAX_BRIGHTNESS;
 
 /** True if every field is in range (channel 0–15, data 0–127, note velocity 1–127). */
 export function isValidMessage(m) {
@@ -102,7 +107,8 @@ export function isValidPedal(cfg) {
   return (
     (cfg?.mode === Mode.Momentary || cfg?.mode === Mode.Latch) &&
     Number.isInteger(cfg.color) && cfg.color >= 0 && cfg.color < 8 &&
-    isValidMessage(cfg.message)
+    isValidMessage(cfg.message) &&
+    isBrightness(cfg.brightness)
   );
 }
 
@@ -115,14 +121,15 @@ export function defaultPedal(index) {
     mode: Mode.Momentary,
     color: Color.Red,
     message: { kind: "cc", channel: 0, controller: 102 + index, onValue: 127, offValue: 0 },
+    brightness: MAX_BRIGHTNESS,
   };
 }
 
-export const PEDAL_ENCODED_LEN = 7;
+export const PEDAL_ENCODED_LEN = 8;
 
 /**
- * Layout: [mode, color, kind, channel, a, b, c], where kind is 0 none, 1 note, 2 CC,
- * 3 program change, and a/b/c are note/velocity/0, controller/on/off or program/0/0.
+ * Layout: [mode, color, kind, channel, a, b, c, brightness], where kind is 0 none, 1 note,
+ * 2 CC, 3 program change, and a/b/c are note/velocity/0, controller/on/off or program/0/0.
  */
 export function encodePedal(cfg) {
   const m = cfg.message;
@@ -133,13 +140,13 @@ export function encodePedal(cfg) {
     case "pc": fields = [3, m.channel, m.program, 0, 0]; break;
     default: fields = [0, 0, 0, 0, 0];
   }
-  return [cfg.mode, cfg.color, ...fields].map((v) => v & 0x7f);
+  return [cfg.mode, cfg.color, ...fields, cfg.brightness].map((v) => v & 0x7f);
 }
 
 /** Decodes `encodePedal`'s output. Returns null if anything is out of range. */
 export function decodePedal(bytes) {
   if (bytes.length < PEDAL_ENCODED_LEN) return null;
-  const [mode, color, kind, channel, a, b, c] = bytes;
+  const [mode, color, kind, channel, a, b, c, brightness] = bytes;
   let message;
   switch (kind) {
     case 0: message = { kind: "none" }; break;
@@ -148,18 +155,22 @@ export function decodePedal(bytes) {
     case 3: message = { kind: "pc", channel, program: a }; break;
     default: return null;
   }
-  const cfg = { mode, color, message };
+  const cfg = { mode, color, message, brightness };
   return isValidPedal(cfg) ? cfg : null;
 }
 
+export const SETTINGS_ENCODED_LEN = 2;
+
+/** Layout: [invertSwitches, picoLedBrightness]. */
 export function encodeSettings(s) {
-  return [s.invertSwitches ? 1 : 0];
+  return [s.invertSwitches ? 1 : 0, s.picoLedBrightness & 0x7f];
 }
 
 export function decodeSettings(bytes) {
-  if (bytes[0] === 0) return { invertSwitches: false };
-  if (bytes[0] === 1) return { invertSwitches: true };
-  return null;
+  if (bytes.length < SETTINGS_ENCODED_LEN) return null;
+  const [invert, picoLedBrightness] = bytes;
+  if ((invert !== 0 && invert !== 1) || !isBrightness(picoLedBrightness)) return null;
+  return { invertSwitches: invert === 1, picoLedBrightness };
 }
 
 // ---- protocol (core/src/protocol.rs) ----
@@ -224,7 +235,7 @@ const u16From7bit = (b) => b[0] | (b[1] << 7) | (b[2] << 14);
  * protocol, otherwise { command, status, response }. `response` is null unless status is Ok:
  *   GetInfo:     { protocolVersion, firmwareVersion: [major, minor, patch], maxPedals, connectedPedals }
  *   GetPedal:    { index, config }
- *   GetSettings: { invertSwitches }
+ *   GetSettings: { invertSwitches, picoLedBrightness }
  *   GetState:    { connected, active, pressed }   (bit i of active/pressed is pedal i)
  *   the others:  {}
  */
@@ -260,7 +271,7 @@ export function decodeResponse(msg) {
       break;
     }
     case Command.GetSettings:
-      if (p.length !== 1) return null;
+      if (p.length !== SETTINGS_ENCODED_LEN) return null;
       response = decodeSettings(p);
       if (!response) return null;
       break;
@@ -425,6 +436,11 @@ export class Footswitch {
   /** Changes one pedal's LED colour (shown while the pedal is on). */
   setColor(index, color) {
     return this.updatePedal(index, (p) => { p.color = color; });
+  }
+
+  /** Changes one pedal's LED brightness, in percent (0–100). */
+  setBrightness(index, percent) {
+    return this.updatePedal(index, (p) => { p.brightness = percent; });
   }
 
   /** Changes the MIDI message one pedal sends. */

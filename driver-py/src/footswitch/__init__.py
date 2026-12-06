@@ -37,7 +37,7 @@ from typing import Callable, Union
 import rtmidi
 
 __all__ = [
-    "PORT_NAME", "DEFAULT_TIMEOUT", "MAX_PEDALS", "PROTOCOL_VERSION",
+    "PORT_NAME", "DEFAULT_TIMEOUT", "MAX_PEDALS", "MAX_BRIGHTNESS", "PROTOCOL_VERSION",
     "Color", "Mode", "NoMessage", "Note", "ControlChange", "ProgramChange", "Message",
     "PedalConfig", "Settings", "Command", "Status", "Request", "Reply", "DeviceInfo",
     "PedalStates", "Done", "decode_response", "FootswitchError", "NotFound", "MidiError", "Timeout",
@@ -54,9 +54,12 @@ DEFAULT_TIMEOUT = 1.0
 #: The most pedals (modules) the firmware scans.
 MAX_PEDALS = 16
 
+#: LED brightnesses are in percent, 0 to this.
+MAX_BRIGHTNESS = 100
+
 HEADER = bytes([0xF0, 0x7D, 0x46, 0x53])
 SYSEX_END = 0xF7
-PROTOCOL_VERSION = 1
+PROTOCOL_VERSION = 2
 _RESPONSE_FLAG = 0x40
 
 _CLIENT_NAME = "footswitch-driver"
@@ -159,9 +162,11 @@ class PedalConfig:
     #: The LED colour while the pedal is on. The LED is off while the pedal is off.
     color: Color
     message: Message
+    #: LED brightness in percent, 0-:data:`MAX_BRIGHTNESS`.
+    brightness: int = MAX_BRIGHTNESS
 
     #: Encoded size in bytes. Every byte is 0-127, so it can go into a SysEx message as-is.
-    ENCODED_LEN = 7
+    ENCODED_LEN = 8
 
     @staticmethod
     def default_for(index: int) -> PedalConfig:
@@ -170,11 +175,11 @@ class PedalConfig:
         return PedalConfig(Mode.MOMENTARY, Color.RED, ControlChange(0, 102 + index, 127, 0))
 
     def is_valid(self) -> bool:
-        return self.message.is_valid()
+        return self.message.is_valid() and 0 <= self.brightness <= MAX_BRIGHTNESS
 
     def encode(self) -> bytes:
-        """Layout: ``[mode, color, kind, channel, a, b, c]``, where kind is 0 none, 1 note,
-        2 CC, 3 program change, and a/b/c are note/velocity/0, controller/on/off or
+        """Layout: ``[mode, color, kind, channel, a, b, c, brightness]``, where kind is 0 none,
+        1 note, 2 CC, 3 program change, and a/b/c are note/velocity/0, controller/on/off or
         program/0/0."""
         m = self.message
         if isinstance(m, Note):
@@ -185,14 +190,15 @@ class PedalConfig:
             fields = (3, m.channel, m.program, 0, 0)
         else:
             fields = (0, 0, 0, 0, 0)
-        return bytes(v & 0x7F for v in (int(self.mode), int(self.color), *fields))
+        values = (int(self.mode), int(self.color), *fields, self.brightness)
+        return bytes(v & 0x7F for v in values)
 
     @staticmethod
     def decode(data: bytes) -> PedalConfig | None:
         """Decodes :meth:`encode`'s output. Returns ``None`` if anything is out of range."""
         if len(data) < PedalConfig.ENCODED_LEN:
             return None
-        mode, color, kind, channel, a, b, c = data[: PedalConfig.ENCODED_LEN]
+        mode, color, kind, channel, a, b, c, brightness = data[: PedalConfig.ENCODED_LEN]
         if kind == 0:
             message: Message = NoMessage()
         elif kind == 1:
@@ -205,7 +211,7 @@ class PedalConfig:
             return None
         if mode not in (0, 1) or color >= 8:
             return None
-        cfg = PedalConfig(Mode(mode), Color(color), message)
+        cfg = PedalConfig(Mode(mode), Color(color), message, brightness)
         return cfg if cfg.is_valid() else None
 
 
@@ -216,17 +222,22 @@ class Settings:
     #: Read the footswitches the other way round. Use this if the switch's NO and NC pins turn
     #: out to be swapped, so the pedal reads as pressed while it is up.
     invert_switches: bool = False
+    #: Brightness of the Pico's own LED (lit while USB is up), in percent.
+    pico_led_brightness: int = MAX_BRIGHTNESS
 
-    ENCODED_LEN = 1
+    #: Layout: ``[invert_switches, pico_led_brightness]``.
+    ENCODED_LEN = 2
 
     def encode(self) -> bytes:
-        return bytes([int(self.invert_switches)])
+        return bytes([int(self.invert_switches), self.pico_led_brightness & 0x7F])
 
     @staticmethod
     def decode(data: bytes) -> Settings | None:
-        if not data or data[0] not in (0, 1):
+        if len(data) < Settings.ENCODED_LEN or data[0] not in (0, 1):
             return None
-        return Settings(invert_switches=data[0] == 1)
+        if data[1] > MAX_BRIGHTNESS:
+            return None
+        return Settings(invert_switches=data[0] == 1, pico_led_brightness=data[1])
 
 
 # ---- protocol (core/src/protocol.rs) ----
@@ -556,6 +567,10 @@ class Footswitch:
     def set_color(self, index: int, color: Color) -> None:
         """Changes one pedal's LED colour (shown while the pedal is on)."""
         self.update_pedal(index, lambda p: replace(p, color=color))
+
+    def set_brightness(self, index: int, percent: int) -> None:
+        """Changes one pedal's LED brightness, in percent (0-100)."""
+        self.update_pedal(index, lambda p: replace(p, brightness=percent))
 
     def set_message(self, index: int, message: Message) -> None:
         """Changes the MIDI message one pedal sends."""
