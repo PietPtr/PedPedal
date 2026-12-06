@@ -9,7 +9,11 @@ cd "$(dirname "$0")"
 cargo build --release
 out=../site/config/firmware
 mkdir -p "$out"
-elf2uf2-rs target/thumbv6m-none-eabi/release/footswitch-firmware "$out/footswitch.uf2"
+# elf2uf2-rs rejects the ELF OSABI byte (GNU) that newer rustc writes, so clear it on a copy.
+elf=target/thumbv6m-none-eabi/release/footswitch-firmware
+cp "$elf" "$elf.uf2src"
+printf '\000' | dd of="$elf.uf2src" bs=1 seek=7 conv=notrunc status=none
+elf2uf2-rs "$elf.uf2src" "$out/footswitch.uf2"
 
 version=$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -n 1)
 commit=$(git rev-parse --short HEAD)

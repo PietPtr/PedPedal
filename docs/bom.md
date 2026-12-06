@@ -84,7 +84,7 @@ Per module:
 | 4 | Screw, front plate to standoff | M3 × 6 mm, button head (ISO 7380) | 3 mm plate + 3 mm into the 25 mm standoff. Same screw as the back plate, so one pack covers both. For flush heads, countersink the plate by hand and use countersunk M3 × 6 | Order · listed (pick 6 mm) |
 | 4 | Screw, back plate to short standoff | M3 × 6 mm, button head (ISO 7380) | 3 mm plate + 3 mm into the 5 mm short standoff | Order · listed (pick 6 mm) |
 | 1 | LED spacer, for 5 mm LED | 19 mm | Puts the LED tip level with the plate's top surface. 18 mm sits 1 mm lower; 20 mm sticks out 0.6 mm | Order · listed (pick the 19 mm variant) |
-| 2 | Rubber foot, stick-on | 12 mm across, 3+ mm tall | Under the back plate: one under the switch at the front edge, one behind it at the back edge. Tall enough to clear the screw heads (about 1.7 mm) | Order · listed |
+| 2 | Rubber foot, stick-on | 12 mm across, 3+ mm tall | Under the back plate: one under the switch at the front edge, one behind it at the back edge. Plus N + 1 per enclosure on the column lines (see below). Tall enough to clear the screw heads (about 1.7 mm) | Order · listed |
 | — | Switch nuts and washers | M12 × 0.75 | 2 nuts + 2 washers come with each PBS24-202P: one nut and washer under the plate, one on top | Comes with the switch |
 
 Per enclosure (4 modules / 8 modules):
@@ -188,7 +188,7 @@ and in [aliexpress.md](aliexpress.md).
 | Hex standoff, male-female, M3 × 5 mm + 6 mm stud, brass | 4N | 16 | 32 | Under the PCB, stud up. Trim the switch, LED and Pico pins under the PCB to 3 mm or less |
 | Screw M3 × 6 mm, button head (ISO 7380) | 8N | 32 | 64 | 4 per module on the front plate, 4 on the back plate |
 | LED spacer for 5 mm LED, 19 mm | N | 4 | 8 | |
-| Rubber foot, stick-on, 12 mm across, 3+ mm tall | 2N | 8 | 16 | |
+| Rubber foot, stick-on, 12 mm across, 3+ mm tall | 3N + 1 | 13 | 25 | 2 per module, plus one at each end and one between each pair of modules, on the column lines |
 | **Laser cut (3 mm acrylic)** | | | | |
 | Front plate | 1 | 1 | 1 | (100N − 10) × 96 mm: 390 × 96 / 790 × 96. `mech/out/frontplate_N.dxf` |
 | Back plate | 1 | 1 | 1 | Same size. `mech/out/backplate_N.dxf` |
@@ -217,5 +217,5 @@ extra boards at the top. Its *Scenarios* sheet lists the cost per board for 1–
 - Modules: N × the first table, plus 1 × the second table.
 - Box headers: 2N − 1, because the main board has no J1.
 - Cables: N − 1.
-- Enclosure: front and back plate, plus N × the per-module hardware above (8N standoffs, 8N screws, N LED spacers, 2N feet).
+- Enclosure: front and back plate, plus N × the per-module hardware above (8N standoffs, 8N screws, N LED spacers, 2N feet), plus N + 1 feet on the column lines.
 - Spares: a couple of extra DIP-16s and LEDs, in case one is wrong or damaged.

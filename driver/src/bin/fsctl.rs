@@ -41,8 +41,10 @@ enum Cmd {
         #[arg(long)]
         watch: bool,
     },
-    /// Read the switches inverted (for switches with NO and NC swapped).
+    /// Read one pedal's switch (or all of them) inverted, for a switch with NO and NC swapped.
     Invert {
+        /// Pedal number from 1, or "all".
+        pedal: String,
         #[arg(value_parser = ["on", "off"])]
         value: String,
     },
@@ -163,10 +165,13 @@ fn run(cli: Cli) -> Res {
         Cmd::Show => show(&mut fs)?,
         Cmd::Set(args) => set(&mut fs, &args)?,
         Cmd::State { watch } => state(&mut fs, watch)?,
-        Cmd::Invert { value } => {
+        Cmd::Invert { pedal, value } => {
+            let mask = pedals_arg(&pedal)?.iter().fold(0u16, |m, &i| m | 1 << i);
             let s = fs.settings()?;
-            fs.set_settings(Settings { invert_switches: value == "on", ..s })?;
-            println!("switch inversion {value} (run `fsctl save` to keep it)");
+            let invert_switches =
+                if value == "on" { s.invert_switches | mask } else { s.invert_switches & !mask };
+            fs.set_settings(Settings { invert_switches, ..s })?;
+            println!("switch inversion {value} for pedal {pedal} (run `fsctl save` to keep it)");
         }
         Cmd::PicoLed { brightness } => {
             let s = fs.settings()?;
@@ -196,39 +201,44 @@ fn show(fs: &mut Footswitch) -> Res {
     println!("firmware:  {a}.{b}.{c} (protocol {})", info.protocol_version);
     println!("pedals:    {} connected (max {})", info.connected_pedals, info.max_pedals);
     let settings = fs.settings()?;
-    println!("inverted:  {}", if settings.invert_switches { "yes" } else { "no" });
     println!("pico led:  {} %", settings.pico_led_brightness);
     let states = fs.states()?;
     // Show at least one pedal, so the defaults are visible even with no modules detected.
     let n = (info.connected_pedals as usize).max(1);
     println!();
-    println!("pedal  mode       color    bright  on    midi");
+    println!("pedal  mode       color    bright  on    inv   midi");
     for i in 0..n {
         let p = fs.pedal(i)?;
         let on = if states.active & (1 << i) != 0 { "on" } else { "-" };
+        let inv = if settings.invert_switches & (1 << i) != 0 { "yes" } else { "-" };
         println!(
-            "{:<6} {:<10} {:<8} {:<7} {:<5} {}",
+            "{:<6} {:<10} {:<8} {:<7} {:<5} {:<5} {}",
             i + 1,
             mode_name(p.mode),
             p.color.name(),
             format!("{} %", p.brightness),
             on,
+            inv,
             describe(&p.message)
         );
     }
     Ok(())
 }
 
+/// Pedal indices (from 0) for a pedal number from 1, or "all".
+fn pedals_arg(arg: &str) -> Result<Vec<usize>, Box<dyn std::error::Error>> {
+    if arg.eq_ignore_ascii_case("all") {
+        return Ok((0..MAX_PEDALS).collect());
+    }
+    let n: usize = arg.parse().map_err(|_| format!("bad pedal number {arg:?}"))?;
+    if !(1..=MAX_PEDALS).contains(&n) {
+        return Err(format!("pedal must be 1–{MAX_PEDALS} or \"all\"").into());
+    }
+    Ok(vec![n - 1])
+}
+
 fn set(fs: &mut Footswitch, a: &SetArgs) -> Res {
-    let pedals: Vec<usize> = if a.pedal.eq_ignore_ascii_case("all") {
-        (0..MAX_PEDALS).collect()
-    } else {
-        let n: usize = a.pedal.parse().map_err(|_| format!("bad pedal number {:?}", a.pedal))?;
-        if !(1..=MAX_PEDALS).contains(&n) {
-            return Err(format!("pedal must be 1–{MAX_PEDALS} or \"all\"").into());
-        }
-        vec![n - 1]
-    };
+    let pedals = pedals_arg(&a.pedal)?;
     for &i in &pedals {
         let mut p = fs.pedal(i)?;
         apply(&mut p, a);

@@ -2,10 +2,11 @@
 
 Writes pcb/footswitches.3dshapes/PBS24-202P.step. Dimensions are from the seller's drawing:
 body 17.4 x 14.3 x 20.6, bushing M12 x 12 long, plunger d8 x 5, cap d10 x 5,
-6 blade pins 1.2 x 0.8 sticking out 6 mm, pitch 7.1 along the long side, rows 4.65 apart.
+6 blade pins 1.2 x 1.1 sticking out 6 mm, pitch 7.1 along the long side, rows 7.2 apart
+(measured; the drawing says 4.65).
 
 Coordinates match the footprint: origin at the body centre, X along the 17.4 side,
-Z = 0 at the board surface (the body sits flat on the board). Pad 1 is at (-7.1, -2.325)
+Z = 0 at the board surface (the body sits flat on the board). Pad 1 is at (-7.1, -3.6)
 in footprint coordinates; KiCad's footprint Y points down, the model's Y points up, so
 the pin rows are mirrored, which doesn't matter for a symmetric part.
 
@@ -19,8 +20,8 @@ BODY_X, BODY_Y, BODY_H = 17.4, 14.3, 20.6
 BUSH_D, BUSH_H, PITCH = 12.0, 12.0, 0.75
 PLUNGER_D, PLUNGER_H = 8.0, 5.0
 CAP_D, CAP_H = 10.0, 5.0
-PIN_W, PIN_T, PIN_L = 1.2, 0.8, 6.0
-PIN_DX, PIN_DY = 7.1, 4.65
+PIN_W, PIN_T, PIN_L = 1.2, 1.1, 6.0
+PIN_DX, PIN_DY = 7.1, 7.2
 FRAME_T = 0.4
 
 OUT = Path(__file__).resolve().parent.parent / "footswitches.3dshapes" / "PBS24-202P.step"

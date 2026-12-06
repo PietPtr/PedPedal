@@ -70,7 +70,8 @@ cd firmware && cargo build --release
 - **Unplugging a module** while its pedal is held counts as a release.
 - **A switch held down at power-on** is ignored until it is released and pressed again.
 - **Inverted switches:** if a switch's NO and NC pins turn out to be swapped (the pedal reads
-  pressed while up), `fsctl invert on` flips every switch input.
+  pressed while up), `fsctl invert 3 on` (or the pedal's "Invert switch" toggle on the config
+  page) flips that one switch's input.
 - **Storage:** changes apply at once but live in RAM. `fsctl save` writes them to the last
   4 KiB sector of the Pico's flash (`memory.x` keeps the program out of that sector). Saving
   takes about 50 ms, and the pedals are not scanned during that time, so don't save
@@ -160,7 +161,7 @@ fsctl set 1 --color cyan --save             # set and save in one go
 fsctl state --watch                         # live view of pedals on / held
 fsctl save                                  # keep the config after power-off
 fsctl reset                                 # factory defaults (then save to keep them)
-fsctl invert on|off                         # for switches with swapped contacts
+fsctl invert 3 on|off                       # for a switch with swapped contacts ("all" for every one)
 fsctl pico-led 20                           # Pico LED brightness, 0–100 % (0 = off)
 fsctl bootloader                            # reboot into the USB bootloader
 fsctl ports                                 # list MIDI ports; --port NAME picks another

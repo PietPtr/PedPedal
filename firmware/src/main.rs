@@ -189,7 +189,7 @@ fn main() -> ! {
             })
         });
         let switches = chain.scan(&dimmer.frame(&lights), chain_len);
-        chain_len = decode_chain(&switches, false).0 + 1;
+        chain_len = decode_chain(&switches, 0).0 + 1;
 
         if now >= next_scan {
             next_scan += SCAN_INTERVAL_US as u64;

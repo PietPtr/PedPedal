@@ -31,7 +31,7 @@ netcode = {n: i + 1 for i, n in enumerate(netnames)}
 
 # ---------------------------------------------------------------- placement (board-local mm, rotation deg CCW)
 P = {}
-P['SW1'] = (40, 64, 180)
+P['SW1'] = (40, 62.725, 180)   # pin 2/3 row at y=66.325, as on the first boards
 P['D1'] = (40 - 2.413, 30 - 0.762, 0)
 P['U1'] = (18.1, 31, 0)
 P['U2'] = (80 - 18.1 - 7.62, 31, 0)
@@ -168,7 +168,7 @@ graphics.append([S('gr_rect'), [S('start'), BX, BY], [S('end'), BX + W, BY + H],
                  [S('layer'), 'Edge.Cuts'], [S('uuid'), u()]])
 gtext('J2 OUT', 6.17, 21.0, 1.2); gtext('J1 IN', 18.17, 21.0, 1.2)
 gtext('to next module', 5.47, 30.0, 0.8, a=0) if False else None
-gtext('Footswitch module v0.1', 40, 74.6 + DY, 1.0)
+gtext('Footswitch module v0.2', 40, 74.6 + DY, 1.0)
 gtext('Pico: module 1 only', 52, 12.1, 1.0, layer='F.Fab')
 
 # GND pour on both layers

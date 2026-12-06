@@ -11,23 +11,24 @@
 //! | 01 GetInfo         | –           | protocol, fw major/minor/patch, max pedals, connected pedals |
 //! | 02 GetPedal        | index       | index, pedal config (8 bytes, see [`PedalConfig::encode`]) |
 //! | 03 SetPedal        | index, pedal config | –                                          |
-//! | 04 GetSettings     | –           | settings (2 bytes)                                 |
+//! | 04 GetSettings     | –           | settings (4 bytes, see [`Settings::encode`])       |
 //! | 05 SetSettings     | settings    | –                                                  |
 //! | 06 GetState        | –           | connected, active (3 bytes), pressed (3 bytes)     |
 //! | 07 Save            | –           | – (writes the config to flash)                     |
 //! | 08 ResetDefaults   | –           | – (in RAM; follow with Save to keep it)            |
 //! | 09 EnterBootloader | –           | – (then reboots into the RP2040's USB bootloader)  |
 //!
-//! The 16-bit masks in GetState are sent as 3 bytes of 7, 7 and 2 bits, low bits first.
+//! The 16-bit masks in GetState and the settings are sent as 3 bytes of 7, 7 and 2 bits, low
+//! bits first.
 //! SetPedal and SetSettings take effect at once but are lost at power-off unless followed by
 //! Save.
 
-use crate::config::{PedalConfig, Settings};
+use crate::config::{PedalConfig, Settings, u16_from_7bit, u16_to_7bit};
 
 pub const HEADER: [u8; 4] = [0xF0, 0x7D, 0x46, 0x53];
 pub const SYSEX_END: u8 = 0xF7;
-/// 2 added LED brightness to the pedal config and settings.
-pub const PROTOCOL_VERSION: u8 = 2;
+/// 2 added LED brightness to the pedal config and settings. 3 made switch inversion per switch.
+pub const PROTOCOL_VERSION: u8 = 3;
 /// Upper bound on any request or response, including F0 and F7.
 pub const MAX_MESSAGE_LEN: usize = 24;
 
@@ -169,14 +170,6 @@ impl Buf {
     pub fn as_bytes(&self) -> &[u8] {
         &self.data[..self.len]
     }
-}
-
-fn u16_to_7bit(v: u16) -> [u8; 3] {
-    [(v & 0x7F) as u8, ((v >> 7) & 0x7F) as u8, ((v >> 14) & 0x03) as u8]
-}
-
-fn u16_from_7bit(b: &[u8]) -> u16 {
-    (b[0] as u16) | ((b[1] as u16) << 7) | ((b[2] as u16) << 14)
 }
 
 /// Strips header and F7. Returns the bytes in between, if this is one of our messages.
@@ -329,8 +322,8 @@ pub fn decode_response(msg: &[u8]) -> Option<Reply> {
         }
         Some(Command::GetState) if p.len() == 7 => Response::State(PedalStates {
             connected: p[0],
-            active: u16_from_7bit(&p[1..4]),
-            pressed: u16_from_7bit(&p[4..7]),
+            active: u16_from_7bit(&[p[1], p[2], p[3]]),
+            pressed: u16_from_7bit(&[p[4], p[5], p[6]]),
         }),
         Some(
             Command::SetPedal
@@ -363,7 +356,7 @@ mod tests {
                 },
             },
             Request::GetSettings,
-            Request::SetSettings(Settings { invert_switches: true, pico_led_brightness: 20 }),
+            Request::SetSettings(Settings { invert_switches: 0x8005, pico_led_brightness: 20 }),
             Request::GetState,
             Request::Save,
             Request::ResetDefaults,
@@ -420,7 +413,7 @@ mod tests {
             ),
             (
                 Command::GetSettings,
-                Response::Settings(Settings { invert_switches: true, pico_led_brightness: 0 }),
+                Response::Settings(Settings { invert_switches: 0xFFFF, pico_led_brightness: 0 }),
             ),
             (
                 Command::GetState,
@@ -440,6 +433,23 @@ mod tests {
         assert_eq!(
             decode_response(enc.as_bytes()),
             Some(Reply { command: 3, result: Err(Status::BadIndex) })
+        );
+    }
+
+    #[test]
+    fn settings_bytes() {
+        let r = Request::SetSettings(Settings { invert_switches: 0x8005, pico_led_brightness: 20 });
+        assert_eq!(
+            r.encode().as_bytes(),
+            [0xF0, 0x7D, 0x46, 0x53, 0x05, 0x05, 0x00, 0x02, 0x14, 0xF7]
+        );
+        let r = encode_response(
+            Command::GetSettings as u8,
+            Ok(&Response::Settings(Settings { invert_switches: 0xFFFF, pico_led_brightness: 40 })),
+        );
+        assert_eq!(
+            r.as_bytes(),
+            [0xF0, 0x7D, 0x46, 0x53, 0x44, 0x00, 0x7F, 0x7F, 0x03, 0x28, 0xF7]
         );
     }
 

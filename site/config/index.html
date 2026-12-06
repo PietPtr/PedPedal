@@ -104,15 +104,6 @@
         <details class="panel advanced">
           <summary>Device settings</summary>
           <div class="adv-grid">
-            <label class="switch-row needs-protocol">
-              <input id="invert" type="checkbox" />
-              <span class="switch" aria-hidden="true"></span>
-              <span>
-                <b>Invert switches</b>
-                <small>For switches whose contacts are swapped, so a pedal reads as pressed
-                  while it is up.</small>
-              </span>
-            </label>
             <div class="adv-action needs-protocol">
               <span>
                 <b>Pico LED brightness</b>
@@ -200,6 +191,16 @@
           <div class="midi-row m-fields"></div>
           <p class="m-desc"></p>
         </fieldset>
+
+        <label class="switch-row p-invert-row">
+          <input class="p-invert" type="checkbox" />
+          <span class="switch" aria-hidden="true"></span>
+          <span>
+            <b>Invert switch</b>
+            <small>For a switch whose contacts are swapped, so the pedal reads as pressed while
+              it is up.</small>
+          </span>
+        </label>
       </article>
     </template>
 

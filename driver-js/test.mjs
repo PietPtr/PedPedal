@@ -26,8 +26,8 @@ test("requests encode like the Rust core", () => {
       { command: Command.SetPedal, index: 1, config: { mode: Mode.Latch, color: Color.White, message: { kind: "none" }, brightness: 35 } },
       "F0 7D 46 53 03 01 01 07 00 00 00 00 00 23 F7",
     ],
-    [{ command: Command.SetSettings, settings: { invertSwitches: true, picoLedBrightness: 100 } }, "F0 7D 46 53 05 01 64 F7"],
-    [{ command: Command.SetSettings, settings: { invertSwitches: false, picoLedBrightness: 20 } }, "F0 7D 46 53 05 00 14 F7"],
+    [{ command: Command.SetSettings, settings: { invertSwitches: 0x8005, picoLedBrightness: 20 } }, "F0 7D 46 53 05 05 00 02 14 F7"],
+    [{ command: Command.SetSettings, settings: { invertSwitches: 0, picoLedBrightness: 100 } }, "F0 7D 46 53 05 00 00 00 64 F7"],
     [{ command: Command.GetState }, "F0 7D 46 53 06 F7"],
     [{ command: Command.Save }, "F0 7D 46 53 07 F7"],
     [{ command: Command.ResetDefaults }, "F0 7D 46 53 08 F7"],
@@ -45,8 +45,8 @@ test("responses decode like the Rust core", () => {
   assert.deepEqual(decodeResponse(hex("F0 7D 46 53 42 00 02 00 01 02 00 68 7F 00 64 F7")), {
     command: Command.GetPedal, status: ok, response: { index: 2, config: defaultPedal(2) },
   });
-  assert.deepEqual(decodeResponse(hex("F0 7D 46 53 44 00 01 28 F7")), {
-    command: Command.GetSettings, status: ok, response: { invertSwitches: true, picoLedBrightness: 40 },
+  assert.deepEqual(decodeResponse(hex("F0 7D 46 53 44 00 7F 7F 03 28 F7")), {
+    command: Command.GetSettings, status: ok, response: { invertSwitches: 0xffff, picoLedBrightness: 40 },
   });
   assert.deepEqual(decodeResponse(hex("F0 7D 46 53 46 00 10 43 4B 02 7F 7F 03 F7")), {
     command: Command.GetState, status: ok, response: { connected: 16, active: 0xa5c3, pressed: 0xffff },

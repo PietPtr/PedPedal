@@ -332,6 +332,9 @@ legend {
 .switch-row input:checked + .switch::after { transform: translateX(18px); }
 .switch-row input:focus-visible + .switch { outline: 2px solid var(--blue); outline-offset: 2px; }
 
+.p-invert-row b { display: block; font-weight: 600; font-size: 15px; }
+.p-invert-row small { display: block; color: var(--muted); font-size: 13px; }
+
 .foot { margin: 40px 0 0; color: var(--muted); font-size: 14px; }
 .foot code { font-size: 13px; }
 

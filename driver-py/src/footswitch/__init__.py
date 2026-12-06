@@ -59,7 +59,7 @@ MAX_BRIGHTNESS = 100
 
 HEADER = bytes([0xF0, 0x7D, 0x46, 0x53])
 SYSEX_END = 0xF7
-PROTOCOL_VERSION = 2
+PROTOCOL_VERSION = 3
 _RESPONSE_FLAG = 0x40
 
 _CLIENT_NAME = "footswitch-driver"
@@ -219,25 +219,31 @@ class PedalConfig:
 class Settings:
     """Settings that apply to the whole device."""
 
-    #: Read the footswitches the other way round. Use this if the switch's NO and NC pins turn
-    #: out to be swapped, so the pedal reads as pressed while it is up.
-    invert_switches: bool = False
+    #: Bit ``i`` reads switch ``i`` the other way round. Use this if a switch's NO and NC pins
+    #: turn out to be swapped, so the pedal reads as pressed while it is up.
+    invert_switches: int = 0
     #: Brightness of the Pico's own LED (lit while USB is up), in percent.
     pico_led_brightness: int = MAX_BRIGHTNESS
 
-    #: Layout: ``[invert_switches, pico_led_brightness]``.
-    ENCODED_LEN = 2
+    #: Layout: ``[invert_switches (3 bytes of 7, 7 and 2 bits, low first), pico_led_brightness]``.
+    ENCODED_LEN = 4
 
     def encode(self) -> bytes:
-        return bytes([int(self.invert_switches), self.pico_led_brightness & 0x7F])
+        return _u16_to_7bit(self.invert_switches) + bytes([self.pico_led_brightness & 0x7F])
 
     @staticmethod
     def decode(data: bytes) -> Settings | None:
-        if len(data) < Settings.ENCODED_LEN or data[0] not in (0, 1):
+        if len(data) < Settings.ENCODED_LEN or data[2] > 0x03 or data[3] > MAX_BRIGHTNESS:
             return None
-        if data[1] > MAX_BRIGHTNESS:
-            return None
-        return Settings(invert_switches=data[0] == 1, pico_led_brightness=data[1])
+        return Settings(invert_switches=_u16_from_7bit(data[:3]), pico_led_brightness=data[3])
+
+
+def _u16_to_7bit(v: int) -> bytes:
+    return bytes([v & 0x7F, (v >> 7) & 0x7F, (v >> 14) & 0x03])
+
+
+def _u16_from_7bit(b: bytes) -> int:
+    return b[0] | (b[1] << 7) | (b[2] << 14)
 
 
 # ---- protocol (core/src/protocol.rs) ----
@@ -335,10 +341,6 @@ class Reply:
     command: int
     status: Status
     response: object | None
-
-
-def _u16_from_7bit(b: bytes) -> int:
-    return b[0] | (b[1] << 7) | (b[2] << 14)
 
 
 def decode_response(msg: bytes) -> Reply | None:

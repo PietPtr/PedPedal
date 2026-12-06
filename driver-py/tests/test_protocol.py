@@ -28,8 +28,8 @@ def test_requests_encode_like_rust():
             Request(Command.SET_PEDAL, index=1, config=PedalConfig(Mode.LATCH, Color.WHITE, NoMessage(), 35)),
             "F0 7D 46 53 03 01 01 07 00 00 00 00 00 23 F7",
         ),
-        (Request(Command.SET_SETTINGS, settings=Settings(invert_switches=True)), "F0 7D 46 53 05 01 64 F7"),
-        (Request(Command.SET_SETTINGS, settings=Settings(pico_led_brightness=20)), "F0 7D 46 53 05 00 14 F7"),
+        (Request(Command.SET_SETTINGS, settings=Settings(invert_switches=0x8005, pico_led_brightness=20)), "F0 7D 46 53 05 05 00 02 14 F7"),
+        (Request(Command.SET_SETTINGS, settings=Settings()), "F0 7D 46 53 05 00 00 00 64 F7"),
         (Request(Command.GET_STATE), "F0 7D 46 53 06 F7"),
         (Request(Command.SAVE), "F0 7D 46 53 07 F7"),
         (Request(Command.RESET_DEFAULTS), "F0 7D 46 53 08 F7"),
@@ -47,7 +47,7 @@ def test_responses_decode_like_rust():
     assert decode_response(h("F0 7D 46 53 42 00 02 00 01 02 00 68 7F 00 64 F7")) == Reply(
         Command.GET_PEDAL, ok, (2, PedalConfig.default_for(2))
     )
-    assert decode_response(h("F0 7D 46 53 44 00 01 28 F7")) == Reply(Command.GET_SETTINGS, ok, Settings(True, 40))
+    assert decode_response(h("F0 7D 46 53 44 00 7F 7F 03 28 F7")) == Reply(Command.GET_SETTINGS, ok, Settings(0xFFFF, 40))
     assert decode_response(h("F0 7D 46 53 46 00 10 43 4B 02 7F 7F 03 F7")) == Reply(
         Command.GET_STATE, ok, PedalStates(16, 0xA5C3, 0xFFFF)
     )

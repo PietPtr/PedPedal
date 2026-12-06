@@ -450,11 +450,13 @@ its LED should light.
 
 | Part | Qty |
 |------|-----|
-| rubber foot, stick-on, 12 mm | 8 |
+| rubber foot, stick-on, 12 mm | 13 |
 
 1. Turn the unit over onto a towel.
 2. Stick a foot under each switch, near the front edge, and one behind it, near the back
    edge. They sit between the screw heads: the stomp goes straight down into them.
+3. Stick a foot halfway between the front and back screws at both ends of the plate, and one
+   in each gap between two modules, centred between the four screws there.
 
 ![Step M8](build/mech/08-feet.webp)
 

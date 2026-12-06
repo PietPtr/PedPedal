@@ -43,7 +43,7 @@ export const MAX_BRIGHTNESS = 100;
 
 export const HEADER = [0xf0, 0x7d, 0x46, 0x53];
 export const SYSEX_END = 0xf7;
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 const RESPONSE_FLAG = 0x40;
 
 // ---- config types (core/src/config.rs) ----
@@ -81,7 +81,8 @@ export const Mode = Object.freeze({
 // Channels are 0–15, everything else 0–127, note velocity 1–127.
 //
 // A pedal config is { mode, color, message, brightness }, brightness in percent
-// (0–MAX_BRIGHTNESS). Device settings are { invertSwitches, picoLedBrightness }.
+// (0–MAX_BRIGHTNESS). Device settings are { invertSwitches, picoLedBrightness }, where bit i of
+// invertSwitches reads switch i the other way round (for a switch with NO and NC swapped).
 
 const isByte7 = (v) => Number.isInteger(v) && v >= 0 && v < 128;
 const isChannel = (v) => Number.isInteger(v) && v >= 0 && v < 16;
@@ -159,18 +160,20 @@ export function decodePedal(bytes) {
   return isValidPedal(cfg) ? cfg : null;
 }
 
-export const SETTINGS_ENCODED_LEN = 2;
+export const SETTINGS_ENCODED_LEN = 4;
 
-/** Layout: [invertSwitches, picoLedBrightness]. */
+const u16To7bit = (v) => [v & 0x7f, (v >> 7) & 0x7f, (v >> 14) & 0x03];
+const u16From7bit = (b) => b[0] | (b[1] << 7) | (b[2] << 14);
+
+/** Layout: [invertSwitches (3 bytes of 7, 7 and 2 bits, low first), picoLedBrightness]. */
 export function encodeSettings(s) {
-  return [s.invertSwitches ? 1 : 0, s.picoLedBrightness & 0x7f];
+  return [...u16To7bit(s.invertSwitches), s.picoLedBrightness & 0x7f];
 }
 
 export function decodeSettings(bytes) {
   if (bytes.length < SETTINGS_ENCODED_LEN) return null;
-  const [invert, picoLedBrightness] = bytes;
-  if ((invert !== 0 && invert !== 1) || !isBrightness(picoLedBrightness)) return null;
-  return { invertSwitches: invert === 1, picoLedBrightness };
+  if (bytes[2] > 0x03 || !isBrightness(bytes[3])) return null;
+  return { invertSwitches: u16From7bit(bytes), picoLedBrightness: bytes[3] };
 }
 
 // ---- protocol (core/src/protocol.rs) ----
@@ -227,8 +230,6 @@ export function encodeRequest(req) {
   out.push(SYSEX_END);
   return out;
 }
-
-const u16From7bit = (b) => b[0] | (b[1] << 7) | (b[2] << 14);
 
 /**
  * Decodes a complete SysEx response. Returns null if it isn't a well-formed response in this

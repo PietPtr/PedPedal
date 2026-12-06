@@ -168,7 +168,6 @@ async function loadDevice() {
     $("pedals").replaceChildren();
   } else {
     settings = await fs.settings();
-    $("invert").checked = settings.invertSwitches;
     $("pico-bright").value = settings.picoLedBrightness;
     $("pico-bright-val").textContent = `${settings.picoLedBrightness}%`;
     await loadPedals(info.connectedPedals);
@@ -251,6 +250,19 @@ function makeCard(index, config) {
   });
   bright.addEventListener("change", () => apply(card));
   el.querySelector(".p-bright-val").textContent = `${config.brightness}%`;
+
+  const invert = el.querySelector(".p-invert");
+  const bit = 1 << index;
+  invert.checked = (settings.invertSwitches & bit) !== 0;
+  invert.addEventListener("change", async () => {
+    const mask = invert.checked ? settings.invertSwitches | bit : settings.invertSwitches & ~bit;
+    try {
+      await setSettings({ invertSwitches: mask });
+    } catch (err) {
+      invert.checked = !invert.checked;
+      toast(`Pedal ${index + 1}: ${err.message}`, true);
+    }
+  });
 
   renderFields(card, config.message);
   updateLed(card, false, false);
@@ -426,15 +438,6 @@ $("save-btn").addEventListener("click", (e) => run(e.currentTarget, async () => 
   setDirty(false);
   toast("Saved. The pedal keeps these settings after unplugging.");
 }));
-
-$("invert").addEventListener("change", async (e) => {
-  try {
-    await setSettings({ invertSwitches: e.target.checked });
-  } catch (err) {
-    e.target.checked = !e.target.checked;
-    toast(err.message, true);
-  }
-});
 
 let picoTimer = 0;
 $("pico-bright").addEventListener("input", (e) => {

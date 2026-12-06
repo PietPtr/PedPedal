@@ -26,8 +26,8 @@ const SWITCH_BIT: u8 = 0x40;
 /// Decodes the switch bytes read from the chain (module 1 first).
 ///
 /// Returns the number of connected modules (the first byte without the marker bit ends the
-/// chain) and a mask of pressed switches, with `invert` applied.
-pub fn decode_chain(bytes: &[u8], invert: bool) -> (usize, u16) {
+/// chain) and a mask of pressed switches, with the switches in the `invert` mask read inverted.
+pub fn decode_chain(bytes: &[u8], invert: u16) -> (usize, u16) {
     let mut pressed = 0u16;
     let mut connected = 0;
     for (i, &b) in bytes.iter().take(MAX_PEDALS).enumerate() {
@@ -35,7 +35,7 @@ pub fn decode_chain(bytes: &[u8], invert: bool) -> (usize, u16) {
             break;
         }
         connected = i + 1;
-        let down = (b & SWITCH_BIT == 0) != invert;
+        let down = (b & SWITCH_BIT == 0) != (invert & (1 << i) != 0);
         if down {
             pressed |= 1 << i;
         }
@@ -210,11 +210,12 @@ mod tests {
 
     #[test]
     fn chain_decoding() {
-        assert_eq!(decode_chain(&[UP, DOWN, UP, 0, 0], false), (3, 0b010));
-        assert_eq!(decode_chain(&[UP, DOWN, UP, 0, 0], true), (3, 0b101));
-        assert_eq!(decode_chain(&[0; 16], false), (0, 0));
+        assert_eq!(decode_chain(&[UP, DOWN, UP, 0, 0], 0), (3, 0b010));
+        assert_eq!(decode_chain(&[UP, DOWN, UP, 0, 0], u16::MAX), (3, 0b101));
+        assert_eq!(decode_chain(&[UP, DOWN, UP, 0, 0], 0b100), (3, 0b110));
+        assert_eq!(decode_chain(&[0; 16], u16::MAX), (0, 0));
         // A missing module ends the chain even if later bytes look valid.
-        assert_eq!(decode_chain(&[DOWN, 0, DOWN], false), (1, 1));
+        assert_eq!(decode_chain(&[DOWN, 0, DOWN], 0), (1, 1));
     }
 
     #[test]
@@ -305,13 +306,14 @@ mod tests {
     fn inverting_does_not_fire_every_pedal() {
         let mut cfg = Config::default();
         let mut e = engine(&cfg);
-        cfg.settings.invert_switches = true;
+        cfg.settings.invert_switches = 0b011;
         e.resync();
         assert!(run(&mut e, &cfg, &[UP, UP, UP], 30).is_empty());
-        assert_eq!(e.states().pressed, 0b111);
+        assert_eq!(e.states().pressed, 0b011);
         // Now "UP" means pressed: lifting it is a release, putting it back down a press.
         assert!(run(&mut e, &cfg, &[DOWN, UP, UP], 30).is_empty());
         assert_eq!(run(&mut e, &cfg, &[UP, UP, UP], 30), [[0xB0, 102, 127]]);
+        assert_eq!(run(&mut e, &cfg, &[UP, UP, DOWN], 30), [[0xB0, 104, 127]]);
     }
 
     #[test]

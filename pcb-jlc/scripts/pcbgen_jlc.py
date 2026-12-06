@@ -50,7 +50,7 @@ netcode = {n: i + 1 for i, n in enumerate(netnames)}
 # ---------------------------------------------------------------- placement (board-local mm, rotation deg CCW)
 P = {}
 # Hand-soldered parts and holes: EXACTLY as on the THT board (pcb/footswitch.kicad_pcb).
-P['SW1'] = (40, 74, 180)
+P['SW1'] = (40, 72.725, 180)
 P['D1'] = (40 - 2.413, 40 - 0.762, 0)
 P['U3'] = (80 - 3.17, 3.2, -90)            # Pico, USB to the right edge
 HOLES = [(4, 27.2), (76, 27.2), (4, 82), (76, 82)]
@@ -177,7 +177,7 @@ graphics.append([S('gr_rect'), [S('start'), BX, BY], [S('end'), BX + W, BY + H],
                  [S('stroke'), [S('width'), 0.1], [S('type'), S('solid')]], [S('fill'), S('no')],
                  [S('layer'), 'Edge.Cuts'], [S('uuid'), u()]])
 gtext('J2 OUT', P['J2'][0], 21.0, 1.2); gtext('J1 IN', P['J1'][0], 21.0, 1.2)
-gtext('Footswitch module v0.2 SMD', 40, 84.6, 1.0)
+gtext('Footswitch module v0.1 SMD', 40, 84.6, 1.0)
 gtext('Pico: module 1 only', 52, 12.1, 1.0, layer='F.Fab')
 
 # GND pour on both layers

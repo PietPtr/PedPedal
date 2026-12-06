@@ -226,29 +226,46 @@ impl PedalConfig {
 /// Settings that apply to the whole device.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Settings {
-    /// Read the footswitches the other way round. Use this if the switch's NO and NC pins turn
+    /// Bit `i` reads switch `i` the other way round. Use this if a switch's NO and NC pins turn
     /// out to be swapped, so the pedal reads as pressed while it is up.
-    pub invert_switches: bool,
+    pub invert_switches: u16,
     /// Brightness of the Pico's own LED (lit while USB is up), in percent.
     pub pico_led_brightness: u8,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { invert_switches: false, pico_led_brightness: MAX_BRIGHTNESS }
+        Settings { invert_switches: 0, pico_led_brightness: MAX_BRIGHTNESS }
     }
 }
 
 impl Settings {
-    /// Layout: `[invert_switches, pico_led_brightness]`.
-    pub const ENCODED_LEN: usize = 2;
+    /// Layout: `[invert_switches (3 bytes of 7, 7 and 2 bits, low first), pico_led_brightness]`.
+    pub const ENCODED_LEN: usize = 4;
+    /// Format versions 1 and 2 had a single invert flag for all switches.
+    const ENCODED_LEN_V1: usize = 1;
+    const ENCODED_LEN_V2: usize = 2;
 
     pub fn encode(&self) -> [u8; Self::ENCODED_LEN] {
-        [self.invert_switches as u8, self.pico_led_brightness & 0x7F]
+        let [a, b, c] = u16_to_7bit(self.invert_switches);
+        [a, b, c, self.pico_led_brightness & 0x7F]
     }
 
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        let &[invert, brightness] = bytes.get(..Self::ENCODED_LEN)? else {
+        let &[a, b, c, brightness] = bytes.get(..Self::ENCODED_LEN)? else {
+            return None;
+        };
+        if c > 0x03 || brightness > MAX_BRIGHTNESS {
+            return None;
+        }
+        Some(Settings {
+            invert_switches: u16_from_7bit(&[a, b, c]),
+            pico_led_brightness: brightness,
+        })
+    }
+
+    fn decode_v2(bytes: &[u8]) -> Option<Self> {
+        let &[invert, brightness] = bytes.get(..Self::ENCODED_LEN_V2)? else {
             return None;
         };
         let s = Self::decode_v1(&[invert])?;
@@ -257,12 +274,20 @@ impl Settings {
 
     fn decode_v1(bytes: &[u8]) -> Option<Self> {
         let invert_switches = match bytes.first()? {
-            0 => false,
-            1 => true,
+            0 => 0,
+            1 => u16::MAX,
             _ => return None,
         };
         Some(Settings { invert_switches, ..Settings::default() })
     }
+}
+
+pub(crate) fn u16_to_7bit(v: u16) -> [u8; 3] {
+    [(v & 0x7F) as u8, ((v >> 7) & 0x7F) as u8, ((v >> 14) & 0x03) as u8]
+}
+
+pub(crate) fn u16_from_7bit(b: &[u8; 3]) -> u16 {
+    (b[0] as u16) | ((b[1] as u16) << 7) | ((b[2] as u16) << 14)
 }
 
 /// The whole device configuration.
@@ -285,7 +310,7 @@ impl Default for Config {
 }
 
 const MAGIC: [u8; 4] = *b"FSWc";
-const FORMAT_VERSION: u8 = 2;
+const FORMAT_VERSION: u8 = 3;
 
 impl Config {
     /// Size of the flash image: magic, format version, settings, pedals, checksum.
@@ -308,22 +333,20 @@ impl Config {
         out[pos..pos + 2].copy_from_slice(&sum.to_le_bytes());
     }
 
-    /// Reads a config written by [`store`](Self::store), or by format version 1 firmware (which
-    /// had no brightness; those get full brightness). Returns `None` for erased flash, an
-    /// unknown format version, a bad checksum or out-of-range values.
+    /// Reads a config written by [`store`](Self::store), or by older firmware: format version 1
+    /// had no brightness (those get full brightness), and versions 1 and 2 had one invert flag
+    /// for all switches. Returns `None` for erased flash, an unknown format version, a bad
+    /// checksum or out-of-range values.
     pub fn load(bytes: &[u8]) -> Option<Self> {
         if bytes.get(..4)? != MAGIC {
             return None;
         }
-        let v1 = match bytes[4] {
-            1 => true,
-            FORMAT_VERSION => false,
+        let version = bytes[4];
+        let (settings_len, pedal_len) = match version {
+            1 => (Settings::ENCODED_LEN_V1, PedalConfig::ENCODED_LEN_V1),
+            2 => (Settings::ENCODED_LEN_V2, PedalConfig::ENCODED_LEN),
+            FORMAT_VERSION => (Settings::ENCODED_LEN, PedalConfig::ENCODED_LEN),
             _ => return None,
-        };
-        let (settings_len, pedal_len) = if v1 {
-            (1, PedalConfig::ENCODED_LEN_V1)
-        } else {
-            (Settings::ENCODED_LEN, PedalConfig::ENCODED_LEN)
         };
         let body = MAGIC.len() + 1 + settings_len + MAX_PEDALS * pedal_len;
         let bytes = bytes.get(..body + 2)?;
@@ -332,12 +355,20 @@ impl Config {
         }
         let mut pos = 5;
         let rest = &bytes[pos..];
-        let settings = if v1 { Settings::decode_v1(rest) } else { Settings::decode(rest) }?;
+        let settings = match version {
+            1 => Settings::decode_v1(rest),
+            2 => Settings::decode_v2(rest),
+            _ => Settings::decode(rest),
+        }?;
         pos += settings_len;
         let mut cfg = Config { settings, ..Config::default() };
         for p in cfg.pedals.iter_mut() {
             let rest = &bytes[pos..];
-            *p = if v1 { PedalConfig::decode_v1(rest) } else { PedalConfig::decode(rest) }?;
+            *p = if version == 1 {
+                PedalConfig::decode_v1(rest)
+            } else {
+                PedalConfig::decode(rest)
+            }?;
             pos += pedal_len;
         }
         Some(cfg)
@@ -415,7 +446,7 @@ mod tests {
     #[test]
     fn config_store_load() {
         let mut cfg = Config::default();
-        cfg.settings.invert_switches = true;
+        cfg.settings.invert_switches = 0xC001;
         cfg.settings.pico_led_brightness = 30;
         cfg.pedals[5].color = Color::Blue;
         cfg.pedals[5].mode = Mode::Latch;
@@ -444,9 +475,32 @@ mod tests {
         v1.resize(256, 0xFF);
 
         let mut want = Config::default();
-        want.settings.invert_switches = true;
+        want.settings.invert_switches = 0xFFFF;
         want.pedals[3].color = Color::Green;
         assert_eq!(Config::load(&v1), Some(want));
+    }
+
+    #[test]
+    fn loads_format_v2() {
+        let mut v2 = std::vec::Vec::from(MAGIC);
+        v2.extend([2, 1, 40]); // format version, invert_switches, pico_led_brightness
+        for i in 0..MAX_PEDALS {
+            v2.extend(&PedalConfig::default_for(i).encode());
+        }
+        v2.extend(fletcher16(&v2).to_le_bytes());
+        v2.resize(256, 0xFF);
+
+        let mut want = Config::default();
+        want.settings.invert_switches = 0xFFFF;
+        want.settings.pico_led_brightness = 40;
+        assert_eq!(Config::load(&v2), Some(want));
+    }
+
+    #[test]
+    fn settings_decode_rejects_bad_values() {
+        assert_eq!(Settings::decode(&[0, 0, 4, 100]), None); // invert bit 16
+        assert_eq!(Settings::decode(&[0, 0, 0, 101]), None); // brightness
+        assert_eq!(Settings::decode(&[0, 0, 0]), None); // short
     }
 
     #[test]

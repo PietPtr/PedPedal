@@ -163,6 +163,14 @@ def layout(n, p, board):
         # Feet: one under each switch at the front edge (straight under the stomp), and one
         # behind it at the back edge, so the unit can't tip when the back edge is stepped on.
         feet += [(sx_, p.foot_inset), (sx_, H - p.foot_inset)]
+    # More feet on the column lines, centred between the front and back rows: at both ends, and
+    # between each pair of columns where two modules meet. Without them the stomp comes down the
+    # columns and crosses ~36 mm of acrylic sideways to the nearest foot, bending the back plate.
+    cols = sorted({x for x, _, _, _ in back})
+    rows = sorted({y for _, y, _, _ in back})
+    ym = (rows[0] + rows[-1]) / 2
+    xs = [cols[0]] + [(a + b) / 2 for a, b in zip(cols[1:-1:2], cols[2:-1:2])] + [cols[-1]]
+    feet += [(x, ym) for x in xs]
     return W, H, front, back, boards, feet
 
 
@@ -350,8 +358,8 @@ def side_section(path, p, board, H):
     # switch: body, pins, lower nut, bushing, top nut, plunger and cap
     ys = to_y(board['parts']['SW1'][1])
     box(ys - 14.3 / 2, z_pcb, 14.3, p.switch_body, **dark)
-    for dy in (-4.65 / 2, 4.65 / 2):                 # pins, cut short under the PCB
-        box(ys + dy - 0.4, z_pcb - p.pcb_thickness - p.lead_stub, 0.8, p.lead_stub + p.pcb_thickness, **metal)
+    for dy in (-7.2 / 2, 7.2 / 2):                   # pins, cut short under the PCB
+        box(ys + dy - 0.55, z_pcb - p.pcb_thickness - p.lead_stub, 1.1, p.lead_stub + p.pcb_thickness, **metal)
     z_sh = z_pcb + p.switch_body
     box(ys - 6, z_sh, 12, p.switch_thread, **metal)
     box(ys - 8, -p.switch_nut - p.switch_washer, 16, p.switch_nut + p.switch_washer, fc='0.55', ec='k', lw=0.5)

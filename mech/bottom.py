@@ -39,7 +39,7 @@ class BottomParams:
     layer: float = 0.2            # for the bridging steps
     rib_w: float = 2.0
     rib_len: float = 12.0         # along x, centred on the switch. Longer hits R9's/R1's leads
-    rib_from: float = 5.2         # inner rib face to the switch centre, in y. Pads end at 3.9
+    rib_from: float = 6.3         # inner rib face to the switch centre, in y. Pads end at 5.2
     rib_gap: float = 0.2          # rib top to PCB underside
     pad_clearance: float = 1.0    # wanted gap between a rib and any pad
 

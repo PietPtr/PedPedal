@@ -140,11 +140,13 @@ its LED should light.
    nut by hand, then a quarter turn with a 14 mm spanner, holding the switch straight.
 """),
     dict(slug='feet', title='Feet', adds=['foot_'], views=[BELOW], parts=[
-        (2 * N, 'rubber foot, stick-on, 12 mm'),
+        (3 * N + 1, 'rubber foot, stick-on, 12 mm'),
     ], text="""
 1. Turn the unit over onto a towel.
 2. Stick a foot under each switch, near the front edge, and one behind it, near the back
    edge. They sit between the screw heads: the stomp goes straight down into them.
+3. Stick a foot halfway between the front and back screws at both ends of the plate, and one
+   in each gap between two modules, centred between the four screws there.
 """),
     dict(slug='done', title='Done', adds=[], views=[FRONT, BACK], parts=[], text="""
 Turn it back over and plug USB into the Pico, at the right-hand end.

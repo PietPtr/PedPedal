@@ -357,9 +357,16 @@ affect the board. ERC passes.
     - Thread: M12×0.75, 12 mm long. Two nuts (14 mm across flats, 2.2 mm thick) and two
       washers are included.
     - Body below the thread: 17.4 × 14.3 mm, 20.6 mm tall.
-    - Pins: 1.2 × 0.8 mm blades, 6 mm long. 2 rows of 3, 7.1 mm apart within a row
-      (14.2 mm between the outer pins), with the rows 4.65 mm apart. The rows run along the
-      17.4 mm side.
+    - Pins: 1.2 × 1.1 mm blades, 6 mm long. 2 rows of 3, 7.1 mm apart within a row
+      (14.2 mm between the outer pins). The rows run along the 17.4 mm side. The drawing says
+      the rows are 4.65 mm apart, but they are 7.2 mm apart on the delivered switches
+      (measured). The body is centred on the pins.
+  - **Position:** the first boards used the drawing's 4.65 mm. On those, one row of pins is
+    snipped off and the other is soldered into the bottom row of holes, so the switch sits
+    1.275 mm higher than their footprint centre. The footprint now has the rows 7.2 mm apart,
+    and SW1 sits at that same place: its bottom row of pads (pins 1–3) is where it was, so
+    new boards and the first boards put the switch, and the front-plate hole, in the same
+    place.
     - Contacts: pin 2 is common. 1–2 is closed at rest, and 2–3 is closed while pressed.
       Confirmed on the delivered switches. The switch looks symmetric, so the pins can only be
       told apart by measuring.
@@ -449,7 +456,11 @@ back plate; on the real boards they are cut short (see *Under the PCB*).
   standoffs instead of pulling on the screws.
 - **Feet:** 2 per module under the back plate, one under each switch at the front edge
   (straight under the stomp) and one behind it at the back edge, so the unit can't tip when
-  the overhanging back edge is stepped on. The script checks that no foot sits on a screw head.
+  the overhanging back edge is stepped on. Plus N + 1 on the column lines, halfway between
+  the front and back rows: one at each end, and one centred between the two column pairs
+  where modules meet (13 feet for 4 modules, 25 for 8). Without these, the stomp comes down
+  the columns and crosses about 36 mm of acrylic sideways to the nearest foot, which bends
+  the back plate (issue #1). The script checks that no foot sits on a screw head.
 - **DXF:** R2000, millimetres, one layer `CUT` (red). The outline is a closed polyline with
   arc corners, and the holes are circles: no splines, no duplicate lines.
 - **Layout:** modules at 100 mm pitch, module 1 (Pico) at the right-hand end. 5 mm margin
@@ -615,7 +626,7 @@ counterbores, so the plate lies flat. The plate is the board outline plus 1 mm, 
 with 4.2 mm bosses under the holes. That puts the PCB top 10.8 mm off the floor.
 
 Without a front plate, the stomp goes through the switch into the PCB. Two ribs under the
-switch, beside its pins (1.3 mm from the pads), stop 0.2 mm under the PCB, so the board bends
+switch, beside its pins (1.1 mm from the pads), stop 0.2 mm under the PCB, so the board bends
 at most that far before it rests on the plate. The script checks the ribs against every pad on
 the board.
 
@@ -626,11 +637,8 @@ hole above each counterbore starts with two 0.2 mm bridging layers (a slot, then
 ## Open items
 
 - [x] **PBS24-202P contacts:** pin 2 is common, 1–2 closed at rest, 2–3 closed when pressed.
-- [ ] **PBS24-202P row spacing:** the footprint's 4.65 mm between the pin rows is too small.
-      Measure the real spacing and fix the footprint (both `pcb/` and `pcb-jlc/`) before the
-      next board order. With one row snipped, the switch sits off-centre by half the
-      difference, towards the LED; check that it still lines up with the 12.3 mm front-plate
-      hole, or move that hole.
+- [x] **PBS24-202P row spacing:** the rows are 7.2 mm apart, not 4.65 mm. Footprint fixed in
+      `pcb/` and `pcb-jlc/`, and SW1 moved so the first boards stay compatible.
 - [ ] **LED:** must be common anode. Check the lead order against the footprint.
 - [x] **Transistors:** the delivered 2N2222As are E-B-C from the flat side (checked with hFE), matching the footprint.
 - [ ] **SMD board, first JLC order:** check the part orientations in JLC's placement preview
